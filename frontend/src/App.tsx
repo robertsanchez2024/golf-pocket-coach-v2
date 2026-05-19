@@ -1,9 +1,13 @@
+import Navbar from './components/Navbar'
+import Hero from './components/Hero'
+import Footer from './components/Footer'
+
 function App() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-green-50">
-      <h1 className="text-5xl font-bold text-green-900 tracking-tight">
-        Golf Pocket Coach
-      </h1>
+    <div className="min-h-screen flex flex-col bg-green-50">
+      <Navbar />
+      <Hero />
+      <Footer/>
     </div>
   )
 }

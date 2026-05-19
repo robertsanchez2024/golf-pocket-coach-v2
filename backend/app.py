@@ -1,13 +1,38 @@
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from flask_cors import CORS
+from werkzeug.utils import secure_filename
+import os
+
+UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "uploads")
 
 app = Flask(__name__)
 CORS(app)
 
-
 @app.route("/api/health")
 def health_check():
     return jsonify({"status": "ok"})
+
+
+@app.route("/api/upload", methods=["POST"])
+def upload():
+
+    if "file" not in request.files:
+        return jsonify({"error": "no file in request"}), 400
+
+    file = request.files["file"]
+
+    if file.filename == "":
+        return jsonify({"error": "no file in request"}), 400
+
+    name, ext = os.path.splitext(file.filename)
+    if ext.lower() not in {".mp4", ".mov"}:
+        return jsonify({"error": "invalid file extension"}), 400
+
+    safe_name = secure_filename(file.filename)
+    save_path = os.path.join(UPLOAD_DIR, safe_name)
+    file.save(save_path)
+    return jsonify({"message": "uploaded", "filename": safe_name})
+
 
 
 if __name__ == "__main__":
