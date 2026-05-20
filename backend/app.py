@@ -1,7 +1,10 @@
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
+
 import os
+
+from analysis import analyze_video
 
 UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "uploads")
 
@@ -33,7 +36,21 @@ def upload():
     file.save(save_path)
     return jsonify({"message": "uploaded", "filename": safe_name})
 
+@app.route("/api/analyze", methods=["POST"])
+def analyze():
+    data = request.get_json()
+    filename = data.get("filename")
+    
+    if not filename:
+        return jsonify({"error": "no filename provided"}), 400
 
+    file_path = os.path.join(UPLOAD_DIR, filename)
+    if not os.path.exists(file_path):
+        return jsonify({"error": "file not found"}), 404
+
+    report = analyze_video(file_path)
+    
+    return jsonify(report)
 
 if __name__ == "__main__":
     app.run(debug=True)
