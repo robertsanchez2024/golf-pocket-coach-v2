@@ -17,5 +17,4 @@ if (status === "good") {
 );
 }
 
-
 export default MetricCard;
