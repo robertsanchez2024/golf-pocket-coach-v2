@@ -11,7 +11,7 @@ export interface AnalysisReport {
     metrics: SwingMetric[];
 }
 
-// Every failed API call returns this.
+// What upload and analyze return when they fail.
 export interface ApiError {
     error: string;
     code: string;

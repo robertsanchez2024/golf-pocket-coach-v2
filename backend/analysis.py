@@ -1,3 +1,5 @@
+import math
+
 from errors import VideoError
 from pose_landmarks import HIP_HINGE_RANGE, KNEE_FLEX_RANGE, PoseLandmarkExtractor
 from videoanalysis import find_address_frame
@@ -9,9 +11,13 @@ def analyze_video(video_path: str) -> dict:
 
     stance = PoseLandmarkExtractor(video_path).analyze_stance(frame_number=frame_number)
     if "error" in stance:
-        raise VideoError("no_golfer", "We couldn't see a full body. Film side-on with your head and feet in frame.")
+        raise no_golfer()
 
     return {"metrics": build_metrics(stance)}
+
+
+def no_golfer() -> VideoError:
+    return VideoError("no_golfer", "We couldn't see a full body. Film side-on with your head and feet in frame.")
 
 
 def build_metrics(stance: dict) -> list[dict]:
@@ -20,11 +26,16 @@ def build_metrics(stance: dict) -> list[dict]:
     Spine tilt is left out: from the side, one shoulder hides the other, so it needs a front-view video.
     """
     knees = stance["knee_flex"]
-    knee_flex = (knees["left_knee_flex_deg"] + knees["right_knee_flex_deg"]) / 2
+    left, right = knees["left_knee_flex_deg"], knees["right_knee_flex_deg"]
+    hinge = stance["hip_hinge"].get("forward_bend_deg")
+
+    # A joint can be missing, or two joints can land on the same point and give NaN, which isn't valid JSON.
+    if any(v is None or math.isnan(v) for v in (left, right, hinge)):
+        raise no_golfer()
 
     return [
-        metric("hips", "Hip hinge", stance["hip_hinge"]["forward_bend_deg"], HIP_HINGE_RANGE),
-        metric("knees", "Knee flex", knee_flex, KNEE_FLEX_RANGE),
+        metric("hips", "Hip hinge", hinge, HIP_HINGE_RANGE),
+        metric("knees", "Knee flex", (left + right) / 2, KNEE_FLEX_RANGE),
     ]
 
 

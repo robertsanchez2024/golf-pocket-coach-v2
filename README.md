@@ -34,7 +34,7 @@ pytest
 
 | Request | Send | Get back |
 |---|---|---|
-| `POST /api/upload` | A form with the video as `file` (MP4 or MOV, up to 100 MB) | `201` and `{"videoId": "..."}` |
+| `POST /api/upload` | A form with the video as `file` (MP4 or MOV, up to 100 MB, 4K and 3,600 frames) | `201` and `{"videoId": "..."}` |
 | `POST /api/analyze` | `{"videoId": "..."}` | `200` and `{"metrics": [...]}` |
 
-Errors return `{"error": "message", "code": "..."}`. The codes are `no_file`, `wrong_type`, `too_big`, `video_not_found`, `unreadable_video`, `no_setup`, `no_golfer` and `server_error`.
+Errors return `{"error": "message", "code": "..."}`. The codes are `no_file`, `wrong_type`, `too_big`, `bad_request`, `video_not_found`, `unreadable_video`, `too_long`, `resolution_too_high`, `no_setup`, `no_golfer` and `server_error`.

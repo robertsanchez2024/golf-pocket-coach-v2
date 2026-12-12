@@ -22,9 +22,9 @@ def save_video(file: FileStorage, upload_dir: str) -> str:
     return video_id
 
 
-def find_video(video_id: object, upload_dir: str) -> str:
+def find_video(video_id: str, upload_dir: str) -> str:
     """Return the path for an ID. Anything that isn't one of our IDs never reaches the disk."""
-    if isinstance(video_id, str) and VIDEO_ID.fullmatch(video_id):
+    if VIDEO_ID.fullmatch(video_id):
         for ext in ALLOWED_EXTENSIONS:
             path = os.path.join(upload_dir, video_id + ext)
             if os.path.isfile(path):
