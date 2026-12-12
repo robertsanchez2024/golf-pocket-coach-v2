@@ -57,6 +57,19 @@ def test_too_big_upload_is_rejected(client, upload_dir, monkeypatch):
     assert list(upload_dir.iterdir()) == []
 
 
+def test_failed_save_leaves_no_partial_file(client, upload_dir, monkeypatch):
+    def disk_full(self, path):
+        with open(path, "wb") as f:
+            f.write(b"half a video")
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr("werkzeug.datastructures.FileStorage.save", disk_full)
+    res = upload(client)
+
+    assert (res.status_code, res.json["code"]) == (500, "server_error")
+    assert list(upload_dir.iterdir()) == []
+
+
 # Analyze
 
 

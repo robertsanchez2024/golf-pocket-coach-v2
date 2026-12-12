@@ -23,6 +23,8 @@ python app.py
 
 Then open http://127.0.0.1:5000/api/health. It should return `{"status": "ok"}`.
 
+While changing the code, use `flask run --debug` instead of `python app.py`. It restarts when a file changes and shows errors in the browser. Never use it on a public server, because it shows the code to anyone who hits an error.
+
 To run the tests:
 
 ```

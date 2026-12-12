@@ -19,7 +19,14 @@ def save_video(file: FileStorage, upload_dir: str) -> str:
         raise VideoError("wrong_type", "Choose an MP4 or MOV video.")
 
     video_id = uuid.uuid4().hex
-    file.save(os.path.join(upload_dir, video_id + ext))
+    path = os.path.join(upload_dir, video_id + ext)
+    try:
+        file.save(path)
+    except Exception:
+        # A full disk can leave half a video behind, and nobody would ever get its ID.
+        if os.path.exists(path):
+            os.remove(path)
+        raise
     return video_id
 
 

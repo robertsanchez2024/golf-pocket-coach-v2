@@ -17,7 +17,11 @@ def analyze_video(video_path: str) -> dict:
 
 
 def no_golfer() -> VideoError:
-    return VideoError("no_golfer", "We couldn't see a full body. Film side-on with your head and feet in frame.")
+    return VideoError(
+        "no_golfer",
+        "We couldn't see your full body. Film from your side with the camera pointing at the target, "
+        "and keep your head and feet in frame.",
+    )
 
 
 def build_metrics(stance: dict) -> list[dict]:
