@@ -1,5 +1,6 @@
 from angles import hip_hinge, knee_flex
 from body import find_body
+from errors import VideoError
 from setup_frame import find_setup_frame
 
 # Provisional: the studies behind these measure the body differently than we do.
@@ -16,6 +17,13 @@ def analyze_video(video_path: str) -> dict:
     Spine tilt is left out: from the side, one shoulder hides the other, so it needs a front-view video.
     """
     body = find_body(find_setup_frame(video_path))
+    if not body.seen_from_the_side:
+        raise VideoError(
+            "wrong_view",
+            "We can't measure your setup from this angle. Put the camera on your right side "
+            "(left side if you're left-handed), pointing at the target.",
+        )
+
     return {
         "metrics": [
             metric("hips", "Hip hinge", hip_hinge(body), HIP_HINGE_RANGE),

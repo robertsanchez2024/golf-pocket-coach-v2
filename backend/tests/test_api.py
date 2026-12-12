@@ -268,6 +268,22 @@ def test_body_partly_out_of_sight_is_rejected(client, make_video, golfer, hidden
     assert (res.status_code, res.json["code"]) == (400, "no_golfer")
 
 
+def shoulders_apart(width: float) -> dict:
+    """Both shoulders 0.3 above the hips, so the torso is 0.3 long."""
+    return {"Left Shoulder": (width / 2, -0.3), "Right Shoulder": (-width / 2, -0.3)}
+
+
+def test_video_filmed_from_the_front_is_rejected(client, make_video, golfer):
+    golfer(moved=shoulders_apart(0.16))
+    res = analyze(client, make_video(movement=True))
+    assert (res.status_code, res.json["code"]) == (400, "wrong_view")
+
+
+def test_shoulders_slightly_apart_are_fine(client, make_video, golfer):
+    golfer(moved=shoulders_apart(0.14))
+    assert values(analyze(client, make_video(movement=True)))["hips"] == 0
+
+
 @pytest.mark.parametrize("value, status", [(34.9, "low"), (35, "good"), (45, "good"), (45.1, "high")])
 def test_the_ends_of_the_pro_range_count_as_good(value, status):
     assert metric("hips", "Hip hinge", value, (35, 45))["status"] == status

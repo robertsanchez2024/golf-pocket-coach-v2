@@ -12,6 +12,11 @@ from errors import VideoError
 # A joint scoring lower than this is probably hidden. In a clear side view the near leg scores above 0.9.
 MIN_VISIBILITY = 0.5
 
+# Shoulder width divided by torso length. From the golfer's side one shoulder hides the other, so it's close to 0.
+# On 98 GolfDB clips it was at most 0.26 from the side and at least 0.59 from the front, not counting one clip whose
+# label looks wrong.
+MAX_SHOULDER_WIDTH = 0.5
+
 
 @dataclass(frozen=True)
 class Body:
@@ -35,6 +40,13 @@ class Body:
     @property
     def mid_hip(self) -> np.ndarray:
         return (self.left_hip + self.right_hip) / 2
+
+    @property
+    def seen_from_the_side(self) -> bool:
+        """Whether the camera is at the golfer's side. From the front or back, bending doesn't show in the picture."""
+        shoulder_width = np.linalg.norm(self.left_shoulder - self.right_shoulder)
+        torso_length = np.linalg.norm(self.mid_shoulder - self.mid_hip)
+        return bool(shoulder_width <= MAX_SHOULDER_WIDTH * torso_length)
 
 
 def find_body(picture: np.ndarray) -> Body:
