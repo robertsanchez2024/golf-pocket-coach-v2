@@ -245,7 +245,7 @@ class PoseLandmarkExtractor:
     def check_hip_hinge(self) -> dict:
         """
         Forward bend / hip hinge. Measures the angle of the torso from vertical in the picture,
-        so it is only right when filmed from behind, along the target line.
+        so it is only right when filmed from the golfer's trail side, with the camera pointing at the target.
         PGA pro standard: 35-45° of forward bend.
         """
         lh2 = self._get_point("Left Hip")

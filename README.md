@@ -41,6 +41,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the coding standards and the checks e
 | `POST /api/upload` | A form with the video as `file` (MP4 or MOV, up to 100 MB, 4K and 3,600 frames) | `201` and `{"videoId": "..."}` |
 | `POST /api/analyze` | `{"videoId": "..."}` | `200` and `{"metrics": [...]}` |
 
-Film from behind the golfer, along the target line, with the whole body in the picture. The API returns `no_golfer` if a joint it needs is hidden or out of frame. [How angles are measured](docs/adr/0001-measure-angles-in-2d-pixels.md) explains the method and its limits.
+Film from the golfer's trail side (the right side for a right-handed golfer), with the camera pointing at the target and the whole body in the picture. The API returns `no_golfer` if a joint it needs is hidden or out of frame. [How angles are measured](docs/adr/0001-measure-angles-in-2d-pixels.md) explains the method and its limits.
 
 Errors return `{"error": "message", "code": "..."}`. The codes are `no_file`, `wrong_type`, `too_big`, `bad_request`, `video_not_found`, `unreadable_video`, `too_long`, `resolution_too_high`, `no_setup`, `no_golfer` and `server_error`.
