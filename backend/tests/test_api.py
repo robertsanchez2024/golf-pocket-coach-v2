@@ -5,9 +5,9 @@ from types import SimpleNamespace
 import mediapipe as mp
 import pytest
 
+import setup_frame
 from analysis import metric
 from app import app
-from pose_landmarks import LANDMARK_NAMES
 
 
 def upload(client, content: bytes = b"video", name: str = "swing.mp4"):
@@ -97,13 +97,28 @@ def test_video_with_one_frame(client, make_video):
     assert (res.status_code, res.json["code"]) == (400, "unreadable_video")
 
 
+def test_video_that_stops_being_readable_after_the_scan(client, make_video, monkeypatch):
+    open_video = setup_frame.open_video
+    opened = []
+
+    def fail_the_second_time(path):
+        opened.append(path)
+        return open_video(path if len(opened) == 1 else "missing.mp4")
+
+    monkeypatch.setattr("setup_frame.open_video", fail_the_second_time)
+    res = analyze(client, make_video(movement=True))
+
+    assert len(opened) == 2
+    assert (res.status_code, res.json["code"]) == (400, "unreadable_video")
+
+
 def test_video_with_too_many_frames(client, make_video, monkeypatch):
     video = make_video(movement=True)
-    monkeypatch.setattr("videoanalysis.MAX_FRAMES", 59)
+    monkeypatch.setattr("setup_frame.MAX_FRAMES", 59)
     res = analyze(client, video)
     assert (res.status_code, res.json["code"]) == (400, "too_long")
 
-    monkeypatch.setattr("videoanalysis.MAX_FRAMES", 60)
+    monkeypatch.setattr("setup_frame.MAX_FRAMES", 60)
     assert analyze(client, video).json["code"] == "no_golfer"  # exactly at the limit is fine
 
 
@@ -173,7 +188,8 @@ def golfer(monkeypatch):
                 height, width = image.shape[:2]
                 scale = min(width, height)
                 landmarks = []
-                for name in LANDMARK_NAMES.values():
+                for landmark in mp.solutions.pose.PoseLandmark:
+                    name = landmark.name.replace("_", " ").title()  # RIGHT_KNEE -> Right Knee
                     x, y = points.get(name, (0, 0))
                     # Like MediaPipe: x is a fraction of the width, y a fraction of the height, and z a rough guess.
                     landmarks.append(
@@ -259,7 +275,7 @@ def test_the_ends_of_the_pro_range_count_as_good(value, status):
 
 @pytest.mark.parametrize(
     "moved",
-    [{"Right Knee": (0, 0)}, {"Left Shoulder": (0, 0), "Right Shoulder": (0, 0)}],
+    [{"Right Knee": (0, 0)}, {"Right Ankle": (0, 0.2)}, {"Left Shoulder": (0, 0), "Right Shoulder": (0, 0)}],
 )
 def test_joints_on_the_same_point_are_not_reported_as_numbers(client, make_video, golfer, moved):
     golfer(moved=moved)
