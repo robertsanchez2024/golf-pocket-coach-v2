@@ -30,6 +30,10 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the coding standards and the checks every pull request must pass.
+
 ## API
 
 | Request | Send | Get back |

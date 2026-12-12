@@ -19,6 +19,7 @@ def analyze(client, content: bytes, name: str = "swing.mp4"):
 
 # Upload
 
+
 def test_same_name_uploads_do_not_overwrite_each_other(client, upload_dir):
     first = upload(client, b"one", "IMG_1.mov").json["videoId"]
     second = upload(client, b"two", "IMG_1.mov").json["videoId"]
@@ -56,6 +57,7 @@ def test_too_big_upload_is_rejected(client, upload_dir, monkeypatch):
 
 # Analyze
 
+
 @pytest.mark.parametrize("video_id", ["../secret", "../secret.mp4", "a" * 32, "A" * 32, ""])
 def test_only_known_ids_are_opened(client, upload_dir, video_id):
     (upload_dir.parent / "secret.mp4").write_bytes(b"private")
@@ -87,7 +89,7 @@ def test_video_with_too_many_frames(client, make_video, monkeypatch):
     assert (res.status_code, res.json["code"]) == (400, "too_long")
 
     monkeypatch.setattr("videoanalysis.MAX_FRAMES", 60)
-    assert analyze(client, video).json["code"] == "no_golfer"    # exactly at the limit is fine
+    assert analyze(client, video).json["code"] == "no_golfer"  # exactly at the limit is fine
 
 
 def test_video_with_too_high_resolution(client, make_video):
@@ -122,13 +124,20 @@ def fake_golfer(hinge: float = 40, flex: float = 20, **moved):
     moved replaces joints, for example Knee=(0.5, 0.5).
     """
     lean, bend = math.radians(hinge), math.radians(flex)
-    points = {"Hip": (0.5, 0.5), "Knee": (0.5, 0.7),
-              "Ankle": (0.5 - 0.2 * math.sin(bend), 0.7 + 0.2 * math.cos(bend)),
-              "Shoulder": (0.5 + 0.3 * math.sin(lean), 0.5 - 0.3 * math.cos(lean)), **moved}
+    points = {
+        "Hip": (0.5, 0.5),
+        "Knee": (0.5, 0.7),
+        "Ankle": (0.5 - 0.2 * math.sin(bend), 0.7 + 0.2 * math.cos(bend)),
+        "Shoulder": (0.5 + 0.3 * math.sin(lean), 0.5 - 0.3 * math.cos(lean)),
+        **moved,
+    }
 
     def extract(self, frame_number=0):
-        self._landmarks = {f"{side} {joint}": {"x": x, "y": y, "z": 0, "visibility": 1}
-                           for side in ("Left", "Right") for joint, (x, y) in points.items()}
+        self._landmarks = {
+            f"{side} {joint}": {"x": x, "y": y, "z": 0, "visibility": 1}
+            for side in ("Left", "Right")
+            for joint, (x, y) in points.items()
+        }
         return self._landmarks
 
     return extract
@@ -140,10 +149,12 @@ def test_report_matches_what_the_frontend_expects(client, make_video, monkeypatc
     res = analyze(client, make_video(movement=True), name)
 
     assert res.status_code == 200
-    assert res.json == {"metrics": [
-        {"zone": "hips", "label": "Hip hinge", "value": 30, "status": "low", "proRange": [35, 45]},
-        {"zone": "knees", "label": "Knee flex", "value": 20, "status": "good", "proRange": [15, 25]},
-    ]}
+    assert res.json == {
+        "metrics": [
+            {"zone": "hips", "label": "Hip hinge", "value": 30, "status": "low", "proRange": [35, 45]},
+            {"zone": "knees", "label": "Knee flex", "value": 20, "status": "good", "proRange": [15, 25]},
+        ]
+    }
 
 
 @pytest.mark.parametrize("value, status", [(34.9, "low"), (35, "good"), (45, "good"), (45.1, "high")])

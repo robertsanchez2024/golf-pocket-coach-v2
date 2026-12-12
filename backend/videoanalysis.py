@@ -8,8 +8,8 @@ mp_pose = mp.solutions.pose
 mp_drawing = mp.solutions.drawing_utils
 
 # A small file can still hold a huge amount of video, so the 100 MB upload limit isn't enough.
-MAX_FRAMES = 3600        # 2 minutes at 30 fps, 1 minute at 60 fps, 15 seconds of 240 fps slow motion
-MAX_FRAME_SIDE = 4096    # 4K
+MAX_FRAMES = 3600  # 2 minutes at 30 fps, 1 minute at 60 fps, 15 seconds of 240 fps slow motion
+MAX_FRAME_SIDE = 4096  # 4K
 
 
 def find_address_frame(video_path: str, sample_every: int = 5) -> int:
@@ -47,7 +47,7 @@ def find_address_frame(video_path: str, sample_every: int = 5) -> int:
 
     # Find the first big spike (swing starts)
     swing_start_idx = None
-    for i, (fidx, score) in enumerate(motion_scores):
+    for i, (_, score) in enumerate(motion_scores):
         if score > threshold:
             swing_start_idx = i
             break
@@ -152,6 +152,7 @@ def print_stance_report(report: dict):
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser(description="Analyze golf swing setup from a video file.")
     parser.add_argument("--video", default="swing.mp4", help="Video filename in the project folder")
     args = parser.parse_args()
