@@ -42,7 +42,8 @@ LANDMARK_NAMES = {
 # Sources: TPI (Titleist Performance Institute), PGA teaching standards
 KNEE_FLEX_RANGE = (15, 25)   # Rory/Tiger both ~15-20° at address
 SPINE_TILT_RANGE = (3, 10)   # Trail shoulder lower; lateral tilt at address
-HIP_HINGE_RANGE = (35, 45)   # Forward bend from vertical; pros average about 40 (GOLFTEC; JSSM 2018 study of 11 KPGA pros)
+# Forward bend from vertical; pros average about 40 (GOLFTEC; JSSM 2018 study of 11 KPGA pros)
+HIP_HINGE_RANGE = (35, 45)
 
 
 class GolferLandmarks:
@@ -68,7 +69,7 @@ class PoseLandmarkExtractor:
     def __init__(self, video_path: str):
         self.video_path = video_path
         self._mp_pose = mp.solutions.pose
-        self._landmarks = None
+        self._landmarks: dict[str, dict[str, float]] | None = None
 
     def extract_landmarks(self, frame_number: int = 0) -> dict | None:
         """
@@ -134,7 +135,7 @@ class PoseLandmarkExtractor:
         pj = self._get_point_3d(joint)
         pb = self._get_point_3d(b)
 
-        if any(p is None for p in [pa, pj, pb]):
+        if pa is None or pj is None or pb is None:
             return None
 
         v1 = pa - pj
@@ -218,20 +219,15 @@ class PoseLandmarkExtractor:
         camera angle — not just down-the-line.
         PGA pro standard: 35-45° of forward bend.
         """
-        lh = self._get_point_3d("Left Hip")
-        rh = self._get_point_3d("Right Hip")
-        ls = self._get_point_3d("Left Shoulder")
-        rs = self._get_point_3d("Right Shoulder")
-
-        if any(p is None for p in [lh, rh, ls, rs]):
-            return {"status": "undetected"}
-
         # Use 2D midpoints — hip hinge is measured in the image plane.
         # For best results film from a down-the-line angle (camera behind the golfer).
         lh2 = self._get_point("Left Hip")
         rh2 = self._get_point("Right Hip")
         ls2 = self._get_point("Left Shoulder")
         rs2 = self._get_point("Right Shoulder")
+
+        if lh2 is None or rh2 is None or ls2 is None or rs2 is None:
+            return {"status": "undetected"}
 
         mid_hip = (lh2 + rh2) / 2
         mid_shoulder = (ls2 + rs2) / 2

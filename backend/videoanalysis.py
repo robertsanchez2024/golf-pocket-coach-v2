@@ -47,7 +47,7 @@ def find_address_frame(video_path: str, sample_every: int = 5) -> int:
 
     # Find the first big spike (swing starts)
     swing_start_idx = None
-    for i, (fidx, score) in enumerate(motion_scores):
+    for i, (_, score) in enumerate(motion_scores):
         if score > threshold:
             swing_start_idx = i
             break
