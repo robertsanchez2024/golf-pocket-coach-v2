@@ -8,6 +8,9 @@ from analysis import analyze_video
 
 UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "uploads")
 
+# The folder is gitignored, so a fresh clone does not have it.
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
 app = Flask(__name__)
 CORS(app)
 
