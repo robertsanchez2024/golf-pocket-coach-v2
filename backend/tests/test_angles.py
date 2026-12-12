@@ -26,7 +26,7 @@ def test_knee_flex_is_the_bend_from_a_straight_leg(ankle, degrees):
     assert knee_flex(body(ankle=ankle)) == pytest.approx(degrees)
 
 
-def test_hip_hinge_uses_the_middle_of_both_shoulders():
-    b = body()
-    twisted = Body(**{**vars(b), "left_shoulder": np.array([50.0, 0]), "right_shoulder": np.array([150.0, 0])})
-    assert hip_hinge(twisted) == pytest.approx(0)
+@pytest.mark.parametrize("joint, y", [("shoulder", 0), ("hip", 100)])
+def test_hip_hinge_uses_the_middle_of_both_sides(joint, y):
+    apart = {f"left_{joint}": np.array([50.0, y]), f"right_{joint}": np.array([150.0, y])}
+    assert hip_hinge(Body(**{**vars(body()), **apart})) == pytest.approx(0)

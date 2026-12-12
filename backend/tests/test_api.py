@@ -97,8 +97,7 @@ def test_video_with_one_frame(client, make_video):
     assert (res.status_code, res.json["code"]) == (400, "unreadable_video")
 
 
-def test_video_that_stops_being_readable_after_the_scan(client, make_video, golfer, monkeypatch):
-    golfer()
+def test_video_that_stops_being_readable_after_the_scan(client, make_video, monkeypatch):
     open_video = setup_frame.open_video
     opened = []
 
@@ -276,7 +275,7 @@ def test_the_ends_of_the_pro_range_count_as_good(value, status):
 
 @pytest.mark.parametrize(
     "moved",
-    [{"Right Knee": (0, 0)}, {"Left Shoulder": (0, 0), "Right Shoulder": (0, 0)}],
+    [{"Right Knee": (0, 0)}, {"Right Ankle": (0, 0.2)}, {"Left Shoulder": (0, 0), "Right Shoulder": (0, 0)}],
 )
 def test_joints_on_the_same_point_are_not_reported_as_numbers(client, make_video, golfer, moved):
     golfer(moved=moved)

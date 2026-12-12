@@ -1,6 +1,7 @@
 """Finding the golfer's body in a picture. Only this module knows about MediaPipe."""
 
 from dataclasses import dataclass
+from typing import Any
 
 import cv2
 import mediapipe as mp
@@ -46,7 +47,7 @@ def find_body(picture: np.ndarray) -> Body:
     landmarks = results.pose_landmarks.landmark
     height, width = picture.shape[:2]
 
-    def joint(name: str):
+    def joint(name: str) -> Any:
         return landmarks[mp.solutions.pose.PoseLandmark[name]]
 
     def leg_visibility(side: str) -> float:
