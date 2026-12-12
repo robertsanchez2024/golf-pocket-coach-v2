@@ -47,28 +47,8 @@ MIN_VISIBILITY = 0.5
 # Pro reference ranges (degrees) — based on PGA tour biomechanics data
 # Sources: TPI (Titleist Performance Institute), PGA teaching standards
 KNEE_FLEX_RANGE = (15, 25)  # Rory/Tiger both ~15-20° at address
-SPINE_TILT_RANGE = (3, 10)  # Trail shoulder lower; lateral tilt at address
 # Forward bend from vertical; pros average about 40 (GOLFTEC; JSSM 2018 study of 11 KPGA pros)
 HIP_HINGE_RANGE = (35, 45)
-
-
-class GolferLandmarks:
-    def __init__(self, landmarks):
-        lm = landmarks
-        P = mp.solutions.pose.PoseLandmark
-
-        self.left_shoulder = lm[P.LEFT_SHOULDER]
-        self.right_shoulder = lm[P.RIGHT_SHOULDER]
-        self.left_hip = lm[P.LEFT_HIP]
-        self.right_hip = lm[P.RIGHT_HIP]
-        self.left_knee = lm[P.LEFT_KNEE]
-        self.right_knee = lm[P.RIGHT_KNEE]
-        self.left_ankle = lm[P.LEFT_ANKLE]
-        self.right_ankle = lm[P.RIGHT_ANKLE]
-        self.left_elbow = lm[P.LEFT_ELBOW]
-        self.right_elbow = lm[P.RIGHT_ELBOW]
-        self.left_wrist = lm[P.LEFT_WRIST]
-        self.right_wrist = lm[P.RIGHT_WRIST]
 
 
 class PoseLandmarkExtractor:
@@ -132,13 +112,6 @@ class PoseLandmarkExtractor:
         width, height = self._frame_size
         return np.array([lm["x"] * width, lm["y"] * height])
 
-    def _get_point_3d(self, name: str) -> np.ndarray | None:
-        """Returns (x, y, z) — z is depth relative to hips, same scale as x."""
-        if not self._landmarks or name not in self._landmarks:
-            return None
-        lm = self._landmarks[name]
-        return np.array([lm["x"], lm["y"], lm["z"]])
-
     def near_side(self) -> str:
         """The side facing the camera, "Left" or "Right". Its leg hides the other one, so MediaPipe sees it better."""
         return max(("Left", "Right"), key=self._leg_visibility)
@@ -177,7 +150,6 @@ class PoseLandmarkExtractor:
     def check_knee_flex(self) -> dict:
         """
         Knee flex at address. Measured as 180° minus the hip-knee-ankle angle.
-        PGA pro standard (Rory, Tiger): 15-25° of flex.
         """
         left_angle = self.get_joint_angle("Left Hip", "Left Knee", "Left Ankle")
         right_angle = self.get_joint_angle("Right Hip", "Right Knee", "Right Ankle")
@@ -185,68 +157,16 @@ class PoseLandmarkExtractor:
         left_flex = round(180 - left_angle, 1) if left_angle is not None else None
         right_flex = round(180 - right_angle, 1) if right_angle is not None else None
 
-        def evaluate(flex: float | None) -> str:
-            if flex is None:
-                return "undetected"
-            lo, hi = KNEE_FLEX_RANGE
-            if flex < lo:
-                return "too straight — flex your knees more"
-            if flex > hi:
-                return "too bent — stand a bit taller"
-            return "good"
-
         return {
             "near_side": self.near_side().lower(),
             "left_knee_flex_deg": left_flex,
-            "left_knee_status": evaluate(left_flex),
             "right_knee_flex_deg": right_flex,
-            "right_knee_status": evaluate(right_flex),
-            "pro_range_deg": KNEE_FLEX_RANGE,
-        }
-
-    def check_spine_tilt(self) -> dict:
-        """
-        Lateral spine tilt at address.
-        The trail shoulder should sit slightly lower than the lead shoulder.
-        PGA pro standard: 3-10° tilt (right shoulder lower for right-handed golfers).
-
-        Uses 3D coords: tilt = arctan(vertical_diff / 3D_horizontal_dist)
-        so the depth component cancels out perspective distortion from off-axis cameras.
-        """
-        ls = self._get_point_3d("Left Shoulder")
-        rs = self._get_point_3d("Right Shoulder")
-
-        if ls is None or rs is None:
-            return {"status": "undetected"}
-
-        # y increases downward in image coords
-        dy = rs[1] - ls[1]
-        # 3D horizontal separation (x + depth) removes perspective foreshortening
-        horiz_dist = np.sqrt((rs[0] - ls[0]) ** 2 + (rs[2] - ls[2]) ** 2)
-
-        tilt_deg = round(float(np.degrees(np.arctan2(abs(dy), horiz_dist))), 1)
-        lower_shoulder = "right" if dy > 0 else "left"
-
-        lo, hi = SPINE_TILT_RANGE
-        if tilt_deg < lo:
-            status = "shoulders too level — let trail shoulder drop slightly"
-        elif tilt_deg > hi:
-            status = "too much tilt — shoulders are too uneven"
-        else:
-            status = "good"
-
-        return {
-            "tilt_degrees": tilt_deg,
-            "lower_shoulder": lower_shoulder,
-            "status": status,
-            "pro_range_deg": SPINE_TILT_RANGE,
         }
 
     def check_hip_hinge(self) -> dict:
         """
         Forward bend / hip hinge. Measures the angle of the torso from vertical in the picture,
         so it is only right when filmed from the golfer's trail side, with the camera pointing at the target.
-        PGA pro standard: 35-45° of forward bend.
         """
         lh2 = self._get_point("Left Hip")
         rh2 = self._get_point("Right Hip")
@@ -254,7 +174,7 @@ class PoseLandmarkExtractor:
         rs2 = self._get_point("Right Shoulder")
 
         if lh2 is None or rh2 is None or ls2 is None or rs2 is None:
-            return {"status": "undetected"}
+            return {"forward_bend_deg": None}
 
         mid_hip = (lh2 + rh2) / 2
         mid_shoulder = (ls2 + rs2) / 2
@@ -264,20 +184,7 @@ class PoseLandmarkExtractor:
         cos_angle = np.dot(torso_vec, vertical) / (np.linalg.norm(torso_vec) * np.linalg.norm(vertical))
         forward_bend = round(float(np.degrees(np.arccos(np.clip(cos_angle, -1.0, 1.0)))), 1)
 
-        lo, hi = HIP_HINGE_RANGE
-        if forward_bend < lo:
-            status = "standing too upright — hinge more at the hips"
-        elif forward_bend > hi:
-            status = "bending too much — stand slightly taller"
-        else:
-            status = "good"
-
-        return {
-            "forward_bend_deg": forward_bend,
-            "status": status,
-            "pro_range_deg": HIP_HINGE_RANGE,
-            "note": "Film from a down-the-line angle for best accuracy.",
-        }
+        return {"forward_bend_deg": forward_bend}
 
     def analyze_stance(self, frame_number: int = 0) -> dict:
         """
@@ -292,16 +199,5 @@ class PoseLandmarkExtractor:
 
         return {
             "knee_flex": self.check_knee_flex(),
-            "spine_tilt": self.check_spine_tilt(),
             "hip_hinge": self.check_hip_hinge(),
         }
-
-
-if __name__ == "__main__":
-    extractor = PoseLandmarkExtractor("swing.mp4")
-    report = extractor.analyze_stance(frame_number=0)
-
-    for check, result in report.items():
-        print(f"\n--- {check.upper().replace('_', ' ')} ---")
-        for key, value in result.items():
-            print(f"  {key}: {value}")

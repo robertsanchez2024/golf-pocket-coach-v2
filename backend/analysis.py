@@ -28,7 +28,7 @@ def build_metrics(stance: dict) -> list[dict]:
     knees = stance["knee_flex"]
     # Only the near knee: the far one is mostly hidden, and averaging can make two bad knees look good.
     flex = knees[f"{knees['near_side']}_knee_flex_deg"]
-    hinge = stance["hip_hinge"].get("forward_bend_deg")
+    hinge = stance["hip_hinge"]["forward_bend_deg"]
 
     # A joint can be missing, or two joints can land on the same point and give NaN, which isn't valid JSON.
     if any(v is None or math.isnan(v) for v in (flex, hinge)):

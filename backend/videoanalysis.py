@@ -1,12 +1,7 @@
 import cv2
-import mediapipe as mp
 
 from errors import VideoError
-from pose_landmarks import PoseLandmarkExtractor
 from video import open_video
-
-mp_pose = mp.solutions.pose
-mp_drawing = mp.solutions.drawing_utils
 
 # A small file can still hold a huge amount of video, so the 100 MB upload limit isn't enough.
 MAX_FRAMES = 3600  # 2 minutes at 30 fps, 1 minute at 60 fps, 15 seconds of 240 fps slow motion
@@ -94,79 +89,3 @@ def score_motion(cap: cv2.VideoCapture, sample_every: int) -> list[tuple[int, fl
         frame_idx += 1
 
     return motion_scores
-
-
-def extract_setup_frame(video_path: str, output_path: str = "setup_frame.png") -> int | None:
-    """
-    Finds the address frame and saves it as an image.
-    Returns the frame index so it can be passed to pose analysis.
-    """
-    frame_number = find_address_frame(video_path)
-
-    cap = open_video(video_path)
-    if not cap.isOpened():
-        print(f"Could not open video file: {video_path}")
-        return None
-
-    cap.set(cv2.CAP_PROP_POS_FRAMES, frame_number)
-    ret, frame = cap.read()
-    cap.release()
-
-    if not ret:
-        print(f"Could not read frame {frame_number}.")
-        return None
-
-    cv2.imwrite(output_path, frame)
-    print(f"Setup frame saved as {output_path}")
-    return frame_number
-
-
-def skeleton_outline_onframe(image_path: str, output_path: str = "pose_output.png") -> bool:
-    image = cv2.imread(image_path)
-    if image is None:
-        print(f"Could not load image: {image_path}")
-        return False
-
-    image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-
-    with mp_pose.Pose(static_image_mode=True) as pose:
-        results = pose.process(image_rgb)
-
-        if not results.pose_landmarks:
-            print("No pose detected.")
-            return False
-
-        print("Pose detected — drawing skeleton.")
-        output = image.copy()
-        mp_drawing.draw_landmarks(output, results.pose_landmarks, mp_pose.POSE_CONNECTIONS)
-        cv2.imwrite(output_path, output)
-        print(f"Skeleton saved as {output_path}")
-        return True
-
-
-def print_stance_report(report: dict):
-    for check, result in report.items():
-        print(f"\n--- {check.upper().replace('_', ' ')} ---")
-        for key, value in result.items():
-            print(f"  {key}: {value}")
-
-
-if __name__ == "__main__":
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Analyze golf swing setup from a video file.")
-    parser.add_argument("--video", default="swing.mp4", help="Video filename in the project folder")
-    args = parser.parse_args()
-    VIDEO = args.video
-
-    frame_number = extract_setup_frame(VIDEO)
-    if frame_number is None:
-        print("Could not extract setup frame.")
-        exit(1)
-
-    skeleton_outline_onframe("setup_frame.png")
-
-    print("\n=== STANCE ANALYSIS ===")
-    extractor = PoseLandmarkExtractor(VIDEO)
-    report = extractor.analyze_stance(frame_number=frame_number)
-    print_stance_report(report)

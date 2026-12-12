@@ -16,10 +16,3 @@ export interface ApiError {
   error: string
   code: string
 }
-
-export interface SwingSession {
-  id: number
-  date: string
-  club: string
-  metrics: SwingMetric[]
-}
