@@ -79,7 +79,10 @@ def score_motion(cap: cv2.VideoCapture, sample_every: int) -> list[tuple[int, fl
     while cap.grab():
         # Count frames as we go. The frame count written in the file can be wrong.
         if frame_idx >= MAX_FRAMES:
-            raise VideoError("too_long", "This video is too long. Trim it to just the swing.")
+            raise VideoError(
+                "too_long",
+                "This video is too long. Trim it, but keep a few seconds of you standing still before the swing.",
+            )
 
         if frame_idx % sample_every == 0:
             ret, frame = cap.retrieve()

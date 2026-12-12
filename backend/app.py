@@ -32,7 +32,12 @@ def handle_video_error(e: VideoError) -> tuple[Response, int]:
 
 @app.errorhandler(413)
 def handle_too_big(_: HTTPException) -> tuple[Response, int]:
-    return error_response("too_big", f"This video is over {MAX_VIDEO_MB} MB. Trim it to just the swing.", 413)
+    return error_response(
+        "too_big",
+        f"This video is over {MAX_VIDEO_MB} MB. "
+        "Trim it, but keep a few seconds of you standing still before the swing.",
+        413,
+    )
 
 
 @app.errorhandler(500)
@@ -68,4 +73,4 @@ def analyze() -> tuple[Response, int]:
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run()
