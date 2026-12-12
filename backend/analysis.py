@@ -26,16 +26,17 @@ def build_metrics(stance: dict) -> list[dict]:
     Spine tilt is left out: from the side, one shoulder hides the other, so it needs a front-view video.
     """
     knees = stance["knee_flex"]
-    left, right = knees["left_knee_flex_deg"], knees["right_knee_flex_deg"]
+    # Only the near knee: the far one is mostly hidden, and averaging can make two bad knees look good.
+    flex = knees[f"{knees['near_side']}_knee_flex_deg"]
     hinge = stance["hip_hinge"].get("forward_bend_deg")
 
     # A joint can be missing, or two joints can land on the same point and give NaN, which isn't valid JSON.
-    if any(v is None or math.isnan(v) for v in (left, right, hinge)):
+    if any(v is None or math.isnan(v) for v in (flex, hinge)):
         raise no_golfer()
 
     return [
         metric("hips", "Hip hinge", hinge, HIP_HINGE_RANGE),
-        metric("knees", "Knee flex", (left + right) / 2, KNEE_FLEX_RANGE),
+        metric("knees", "Knee flex", flex, KNEE_FLEX_RANGE),
     ]
 
 

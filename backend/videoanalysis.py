@@ -3,6 +3,7 @@ import mediapipe as mp
 
 from errors import VideoError
 from pose_landmarks import PoseLandmarkExtractor
+from video import open_video
 
 mp_pose = mp.solutions.pose
 mp_drawing = mp.solutions.drawing_utils
@@ -24,7 +25,7 @@ def find_address_frame(video_path: str, sample_every: int = 5) -> int:
     Raises VideoError if the file can't be read, is too much video to analyze,
     or has no still moment before a swing.
     """
-    cap = cv2.VideoCapture(video_path)
+    cap = open_video(video_path)
     if not cap.isOpened():
         raise VideoError("unreadable_video", "We couldn't open that file. Choose an MP4 or MOV video.")
 
@@ -102,7 +103,7 @@ def extract_setup_frame(video_path: str, output_path: str = "setup_frame.png") -
     """
     frame_number = find_address_frame(video_path)
 
-    cap = cv2.VideoCapture(video_path)
+    cap = open_video(video_path)
     if not cap.isOpened():
         print(f"Could not open video file: {video_path}")
         return None
