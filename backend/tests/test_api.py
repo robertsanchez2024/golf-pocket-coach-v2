@@ -1,11 +1,13 @@
 import io
 import math
+from types import SimpleNamespace
 
+import mediapipe as mp
 import pytest
 
 from analysis import metric
 from app import app
-from pose_landmarks import PoseLandmarkExtractor
+from pose_landmarks import LANDMARK_NAMES
 
 
 def upload(client, content: bytes = b"video", name: str = "swing.mp4"):
@@ -118,34 +120,72 @@ def test_unexpected_crash_returns_json_without_details(client, monkeypatch):
     assert "secret" not in res.text
 
 
-def fake_golfer(hinge: float = 40, flex: float = 20, **moved):
-    """Stand in for MediaPipe: a body bent forward by hinge degrees, with knees bent by flex degrees.
+# The report
 
-    moved replaces joints, for example Knee=(0.5, 0.5).
+PORTRAIT, LANDSCAPE, SQUARE = (120, 160), (160, 120), (120, 120)
+
+
+@pytest.fixture
+def golfer(monkeypatch):
+    """Stand in for MediaPipe, so tests can choose the body it finds. The rest of the analysis is real.
+
+    The body bends forward by hinge degrees, with knees bent by flex degrees. The right side faces the camera.
+    moved and visibility change single joints, for example moved={"Right Ankle": (0, 0.8)}. Positions are measured
+    from the middle of the picture, as a share of its shorter side.
     """
-    lean, bend = math.radians(hinge), math.radians(flex)
-    points = {
-        "Hip": (0.5, 0.5),
-        "Knee": (0.5, 0.7),
-        "Ankle": (0.5 - 0.2 * math.sin(bend), 0.7 + 0.2 * math.cos(bend)),
-        "Shoulder": (0.5 + 0.3 * math.sin(lean), 0.5 - 0.3 * math.cos(lean)),
-        **moved,
-    }
 
-    def extract(self, frame_number=0):
-        self._landmarks = {
-            f"{side} {joint}": {"x": x, "y": y, "z": 0, "visibility": 1}
-            for side in ("Left", "Right")
-            for joint, (x, y) in points.items()
-        }
-        return self._landmarks
+    def place(hinge=40, flex=20, far_flex=None, moved=None, visibility=None):
+        lean = math.radians(hinge)
+        points = {}
+        for side, bend in (("Left", flex if far_flex is None else far_flex), ("Right", flex)):
+            bend = math.radians(bend)
+            points[f"{side} Shoulder"] = (0.3 * math.sin(lean), -0.3 * math.cos(lean))
+            points[f"{side} Hip"] = (0, 0)
+            points[f"{side} Knee"] = (0, 0.2)
+            points[f"{side} Ankle"] = (-0.2 * math.sin(bend), 0.2 + 0.2 * math.cos(bend))
+        points |= moved or {}
+        seen = {"Left Knee": 0.4} | (visibility or {})
 
-    return extract
+        class FakePose:
+            def __init__(self, **_):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                pass
+
+            def process(self, image):
+                height, width = image.shape[:2]
+                scale = min(width, height)
+                landmarks = []
+                for name in LANDMARK_NAMES.values():
+                    x, y = points.get(name, (0, 0))
+                    # Like MediaPipe: x is a fraction of the width, y a fraction of the height, and z a rough guess.
+                    landmarks.append(
+                        SimpleNamespace(
+                            x=0.5 + x * scale / width,
+                            y=0.5 + y * scale / height,
+                            z=0.1 if "Knee" in name else 0,
+                            visibility=seen.get(name, 1),
+                        )
+                    )
+                return SimpleNamespace(pose_landmarks=SimpleNamespace(landmark=landmarks))
+
+        monkeypatch.setattr("mediapipe.solutions.pose.Pose", FakePose)
+
+    return place
+
+
+def values(res) -> dict:
+    assert res.status_code == 200, res.json
+    return {m["zone"]: m["value"] for m in res.json["metrics"]}
 
 
 @pytest.mark.parametrize("name", ["swing.mp4", "IMG_1.MOV"])
-def test_report_matches_what_the_frontend_expects(client, make_video, monkeypatch, name):
-    monkeypatch.setattr(PoseLandmarkExtractor, "extract_landmarks", fake_golfer(hinge=30, flex=20))
+def test_report_matches_what_the_frontend_expects(client, make_video, golfer, name):
+    golfer(hinge=30, flex=20)
     res = analyze(client, make_video(movement=True), name)
 
     assert res.status_code == 200
@@ -157,13 +197,58 @@ def test_report_matches_what_the_frontend_expects(client, make_video, monkeypatc
     }
 
 
+@pytest.mark.parametrize("size", [PORTRAIT, LANDSCAPE, SQUARE])
+def test_angles_do_not_depend_on_the_shape_of_the_video(client, make_video, golfer, size):
+    golfer(hinge=40, flex=20)
+    assert values(analyze(client, make_video(movement=True, size=size))) == {"hips": 40, "knees": 20}
+
+
+@pytest.mark.parametrize("turn", [90, 270])
+def test_phone_video_stored_sideways_is_turned_upright(client, make_video, golfer, monkeypatch, turn):
+    """The picture is bright at the top when upright, so the test can tell which way up it was analyzed."""
+    golfer()
+    pose = mp.solutions.pose.Pose
+    images = []
+    process = pose.process
+    monkeypatch.setattr(pose, "process", lambda self, image: images.append(image) or process(self, image))
+
+    analyze(client, make_video(movement=True, size=LANDSCAPE, stored_turned=turn))
+
+    (image,) = images
+    assert image.shape[:2] == (160, 120)
+    assert image[:20].mean() > 200
+    assert image[-20:].mean() < 50
+
+
+def test_only_the_knee_facing_the_camera_counts(client, make_video, golfer):
+    golfer(flex=35, far_flex=5)
+    assert values(analyze(client, make_video(movement=True)))["knees"] == 35
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        {"moved": {"Right Ankle": (0, 0.8)}},
+        {"visibility": {"Right Ankle": 0.1, "Left Ankle": 0.1}},
+        {"visibility": {"Right Shoulder": 0.1}},
+    ],
+)
+def test_body_partly_out_of_sight_is_rejected(client, make_video, golfer, hidden):
+    golfer(**hidden)
+    res = analyze(client, make_video(movement=True))
+    assert (res.status_code, res.json["code"]) == (400, "no_golfer")
+
+
 @pytest.mark.parametrize("value, status", [(34.9, "low"), (35, "good"), (45, "good"), (45.1, "high")])
 def test_the_ends_of_the_pro_range_count_as_good(value, status):
     assert metric("hips", "Hip hinge", value, (35, 45))["status"] == status
 
 
-@pytest.mark.parametrize("moved", [{"Knee": (0.5, 0.5)}, {"Shoulder": (0.5, 0.5)}])
-def test_joints_on_the_same_point_are_not_reported_as_numbers(client, make_video, monkeypatch, moved):
-    monkeypatch.setattr(PoseLandmarkExtractor, "extract_landmarks", fake_golfer(**moved))
+@pytest.mark.parametrize(
+    "moved",
+    [{"Right Knee": (0, 0)}, {"Left Shoulder": (0, 0), "Right Shoulder": (0, 0)}],
+)
+def test_joints_on_the_same_point_are_not_reported_as_numbers(client, make_video, golfer, moved):
+    golfer(moved=moved)
     res = analyze(client, make_video(movement=True))
     assert (res.status_code, res.json["code"]) == (400, "no_golfer")

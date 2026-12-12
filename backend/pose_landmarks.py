@@ -2,6 +2,8 @@ import cv2
 import mediapipe as mp
 import numpy as np
 
+from video import open_video
+
 LANDMARK_NAMES = {
     0: "Nose",
     1: "Left Eye Inner",
@@ -38,6 +40,10 @@ LANDMARK_NAMES = {
     32: "Right Foot",
 }
 
+# A joint scoring lower than this is probably hidden. In a clear side view the near leg scores above 0.9.
+MIN_VISIBILITY = 0.5
+
+# Provisional: the studies behind these measure the body differently than we do.
 # Pro reference ranges (degrees) — based on PGA tour biomechanics data
 # Sources: TPI (Titleist Performance Institute), PGA teaching standards
 KNEE_FLEX_RANGE = (15, 25)  # Rory/Tiger both ~15-20° at address
@@ -70,6 +76,7 @@ class PoseLandmarkExtractor:
         self.video_path = video_path
         self._mp_pose = mp.solutions.pose
         self._landmarks: dict[str, dict[str, float]] | None = None
+        self._frame_size = (0, 0)
 
     def extract_landmarks(self, frame_number: int = 0) -> dict | None:
         """
@@ -77,7 +84,7 @@ class PoseLandmarkExtractor:
         Returns a dict mapping real body part names to (x, y, z, visibility).
         x and y are normalized [0, 1]; z is depth relative to hips.
         """
-        cap = cv2.VideoCapture(self.video_path)
+        cap = open_video(self.video_path)
         if not cap.isOpened():
             print(f"Could not open video: {self.video_path}")
             return None
@@ -110,13 +117,20 @@ class PoseLandmarkExtractor:
             }
 
         self._landmarks = landmarks
+        self._frame_size = (frame.shape[1], frame.shape[0])
         return landmarks
 
     def _get_point(self, name: str) -> np.ndarray | None:
+        """Returns (x, y) in pixels.
+
+        MediaPipe gives x as a fraction of the width and y as a fraction of the height. Those are different units
+        unless the video is square, so an angle between them would change with the video's shape.
+        """
         if not self._landmarks or name not in self._landmarks:
             return None
         lm = self._landmarks[name]
-        return np.array([lm["x"], lm["y"]])
+        width, height = self._frame_size
+        return np.array([lm["x"] * width, lm["y"] * height])
 
     def _get_point_3d(self, name: str) -> np.ndarray | None:
         """Returns (x, y, z) — z is depth relative to hips, same scale as x."""
@@ -125,15 +139,32 @@ class PoseLandmarkExtractor:
         lm = self._landmarks[name]
         return np.array([lm["x"], lm["y"], lm["z"]])
 
+    def near_side(self) -> str:
+        """The side facing the camera, "Left" or "Right". Its leg hides the other one, so MediaPipe sees it better."""
+        return max(("Left", "Right"), key=self._leg_visibility)
+
+    def _leg_visibility(self, side: str) -> float:
+        landmarks = self._landmarks or {}
+        return min(landmarks[f"{side} {joint}"]["visibility"] for joint in ("Hip", "Knee", "Ankle"))
+
+    def sees_body(self) -> bool:
+        """Whether every joint we measure is really in the picture. MediaPipe guesses the ones it can't see."""
+        landmarks = self._landmarks or {}
+        side = self.near_side()
+        joints = ("Left Shoulder", "Right Shoulder", "Left Hip", "Right Hip", f"{side} Knee", f"{side} Ankle")
+        return all(
+            landmarks[j]["visibility"] >= MIN_VISIBILITY and 0 <= landmarks[j]["x"] <= 1 and 0 <= landmarks[j]["y"] <= 1
+            for j in joints
+        )
+
     def get_joint_angle(self, a: str, joint: str, b: str) -> float | None:
         """
-        Angle in degrees at `joint` between the vectors joint->a and joint->b.
-        Uses 3D coordinates to compensate for camera perspective.
+        Angle in degrees at `joint` between the vectors joint->a and joint->b, as seen in the picture.
         Straight line = 180°, fully bent = 0°.
         """
-        pa = self._get_point_3d(a)
-        pj = self._get_point_3d(joint)
-        pb = self._get_point_3d(b)
+        pa = self._get_point(a)
+        pj = self._get_point(joint)
+        pb = self._get_point(b)
 
         if pa is None or pj is None or pb is None:
             return None
@@ -165,6 +196,7 @@ class PoseLandmarkExtractor:
             return "good"
 
         return {
+            "near_side": self.near_side().lower(),
             "left_knee_flex_deg": left_flex,
             "left_knee_status": evaluate(left_flex),
             "right_knee_flex_deg": right_flex,
@@ -212,15 +244,10 @@ class PoseLandmarkExtractor:
 
     def check_hip_hinge(self) -> dict:
         """
-        Forward bend / hip hinge. Measures the angle of the torso from vertical
-        in the sagittal plane (using the z/depth component of the torso vector).
-
-        By projecting onto the y-z plane (height + depth), this works from any
-        camera angle — not just down-the-line.
+        Forward bend / hip hinge. Measures the angle of the torso from vertical in the picture,
+        so it is only right when filmed from behind, along the target line.
         PGA pro standard: 35-45° of forward bend.
         """
-        # Use 2D midpoints — hip hinge is measured in the image plane.
-        # For best results film from a down-the-line angle (camera behind the golfer).
         lh2 = self._get_point("Left Hip")
         rh2 = self._get_point("Right Hip")
         ls2 = self._get_point("Left Shoulder")
@@ -260,6 +287,8 @@ class PoseLandmarkExtractor:
         landmarks = self.extract_landmarks(frame_number)
         if landmarks is None:
             return {"error": "No pose detected — check video path and frame number."}
+        if not self.sees_body():
+            return {"error": "Part of the body is hidden or out of frame."}
 
         return {
             "knee_flex": self.check_knee_flex(),
