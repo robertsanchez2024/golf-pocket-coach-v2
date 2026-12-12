@@ -11,9 +11,8 @@ function App() {
       <Hero />
       <UploadCard/>
       <div className="flex gap-4 p-4">
-        <MetricCard label="Knee Flex" value={16.5} status="good" proRange={[15, 25]} />
-        <MetricCard label="Spine Tilt" value={2.4} status="shoulders too level" proRange={[3, 10]} />
-        <MetricCard label="Hip Hinge" value={16.6} status="standing too upright" proRange={[30, 45]} />
+        <MetricCard zone="hips" label="Hip hinge" value={16.6} status="low" proRange={[35, 45]} />
+        <MetricCard zone="knees" label="Knee flex" value={16.6} status="good" proRange={[15, 25]} />
       </div>
       <Footer/>
     </div>

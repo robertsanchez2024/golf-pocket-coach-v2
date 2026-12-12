@@ -22,3 +22,19 @@ python app.py
 ```
 
 Then open http://127.0.0.1:5000/api/health. It should return `{"status": "ok"}`.
+
+To run the tests:
+
+```
+pip install -r requirements-dev.txt
+pytest
+```
+
+## API
+
+| Request | Send | Get back |
+|---|---|---|
+| `POST /api/upload` | A form with the video as `file` (MP4 or MOV, up to 100 MB) | `201` and `{"videoId": "..."}` |
+| `POST /api/analyze` | `{"videoId": "..."}` | `200` and `{"metrics": [...]}` |
+
+Errors return `{"error": "message", "code": "..."}`. The codes are `no_file`, `wrong_type`, `too_big`, `video_not_found`, `unreadable_video`, `no_setup`, `no_golfer` and `server_error`.

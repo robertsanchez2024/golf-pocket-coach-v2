@@ -1,5 +1,7 @@
 import cv2
 import mediapipe as mp
+
+from errors import VideoError
 from pose_landmarks import PoseLandmarkExtractor
 
 mp_pose = mp.solutions.pose
@@ -14,11 +16,12 @@ def find_address_frame(video_path: str, sample_every: int = 5) -> int:
     Computes frame-to-frame pixel difference on sampled frames,
     then finds the last low-motion frame before the first big spike.
     Returns the frame index (in original video frame numbers).
+
+    Raises VideoError if the file can't be read or there is no still moment before a swing.
     """
     cap = cv2.VideoCapture(video_path)
     if not cap.isOpened():
-        print(f"Could not open video: {video_path}")
-        return 0
+        raise VideoError("unreadable_video", "We couldn't open that file. Choose an MP4 or MOV video.")
 
     motion_scores = []  # (frame_index, score)
     prev_gray = None
@@ -41,8 +44,12 @@ def find_address_frame(video_path: str, sample_every: int = 5) -> int:
 
     cap.release()
 
+    no_setup = VideoError(
+        "no_setup",
+        "We couldn't find the moment before your swing. Start filming a few seconds before you swing, and hold still.",
+    )
     if not motion_scores:
-        return 0
+        raise no_setup
 
     scores = [s for _, s in motion_scores]
     avg = sum(scores) / len(scores)
@@ -56,8 +63,8 @@ def find_address_frame(video_path: str, sample_every: int = 5) -> int:
             break
 
     if swing_start_idx is None or swing_start_idx == 0:
-        # No clear swing detected, use first frame
-        return 0
+        # Guessing a frame here would give confident angles for the wrong moment.
+        raise no_setup
 
     # Among all frames before the swing spike, pick the one with lowest motion
     pre_swing = motion_scores[:swing_start_idx]
