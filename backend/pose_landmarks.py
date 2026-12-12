@@ -42,7 +42,7 @@ LANDMARK_NAMES = {
 # Sources: TPI (Titleist Performance Institute), PGA teaching standards
 KNEE_FLEX_RANGE = (15, 25)   # Rory/Tiger both ~15-20° at address
 SPINE_TILT_RANGE = (3, 10)   # Trail shoulder lower; lateral tilt at address
-HIP_HINGE_RANGE = (30, 45)   # Forward bend from vertical; best from down-the-line view
+HIP_HINGE_RANGE = (35, 45)   # Forward bend from vertical; pros average about 40 (GOLFTEC; JSSM 2018 study of 11 KPGA pros)
 
 
 class GolferLandmarks:
@@ -216,7 +216,7 @@ class PoseLandmarkExtractor:
 
         By projecting onto the y-z plane (height + depth), this works from any
         camera angle — not just down-the-line.
-        PGA pro standard: 30-45° of forward bend.
+        PGA pro standard: 35-45° of forward bend.
         """
         lh = self._get_point_3d("Left Hip")
         rh = self._get_point_3d("Right Hip")

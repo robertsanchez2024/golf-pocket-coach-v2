@@ -1,59 +1,71 @@
-from flask import Flask, jsonify, request
-from flask_cors import CORS
-from werkzeug.utils import secure_filename
-
 import os
 
-from analysis import analyze_video
+from flask import Flask, Response, jsonify, request
+from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 
+from analysis import analyze_video
+from errors import VideoError
+from storage import find_video, save_video
+
+MAX_VIDEO_MB = 100
 UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "uploads")
 
 # The folder is gitignored, so a fresh clone does not have it.
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 app = Flask(__name__)
+app.config["UPLOAD_DIR"] = UPLOAD_DIR
+# This limits the whole request. The extra 1 MB is room for the form data around the video.
+app.config["MAX_CONTENT_LENGTH"] = (MAX_VIDEO_MB + 1) * 1024 * 1024
 CORS(app)
 
+
+def error_response(code: str, message: str, status: int) -> tuple[Response, int]:
+    return jsonify({"error": message, "code": code}), status
+
+
+@app.errorhandler(VideoError)
+def handle_video_error(e: VideoError) -> tuple[Response, int]:
+    return error_response(e.code, e.message, e.status)
+
+
+@app.errorhandler(413)
+def handle_too_big(_: HTTPException) -> tuple[Response, int]:
+    return error_response("too_big", f"This video is over {MAX_VIDEO_MB} MB. Trim it to just the swing.", 413)
+
+
+@app.errorhandler(500)
+def handle_unexpected(_: HTTPException) -> tuple[Response, int]:
+    # Flask has already logged the real error. Don't send its details to the browser.
+    return error_response("server_error", "Something went wrong on our side. Try again.", 500)
+
+
 @app.route("/api/health")
-def health_check():
+def health_check() -> Response:
     return jsonify({"status": "ok"})
 
 
 @app.route("/api/upload", methods=["POST"])
-def upload():
+def upload() -> tuple[Response, int]:
+    file = request.files.get("file")
+    if file is None or file.filename == "":
+        return error_response("no_file", "Choose a video first.", 400)
 
-    if "file" not in request.files:
-        return jsonify({"error": "no file in request"}), 400
+    video_id = save_video(file, app.config["UPLOAD_DIR"])
+    return jsonify({"videoId": video_id}), 201
 
-    file = request.files["file"]
-
-    if file.filename == "":
-        return jsonify({"error": "no file in request"}), 400
-
-    name, ext = os.path.splitext(file.filename)
-    if ext.lower() not in {".mp4", ".mov"}:
-        return jsonify({"error": "invalid file extension"}), 400
-
-    safe_name = secure_filename(file.filename)
-    save_path = os.path.join(UPLOAD_DIR, safe_name)
-    file.save(save_path)
-    return jsonify({"message": "uploaded", "filename": safe_name})
 
 @app.route("/api/analyze", methods=["POST"])
-def analyze():
-    data = request.get_json()
-    filename = data.get("filename")
-    
-    if not filename:
-        return jsonify({"error": "no filename provided"}), 400
+def analyze() -> tuple[Response, int]:
+    data = request.get_json(silent=True)
+    video_id = data.get("videoId") if isinstance(data, dict) else None
+    if not isinstance(video_id, str):
+        return error_response("bad_request", "Send the videoId from the upload.", 400)
 
-    file_path = os.path.join(UPLOAD_DIR, filename)
-    if not os.path.exists(file_path):
-        return jsonify({"error": "file not found"}), 404
+    video_path = find_video(video_id, app.config["UPLOAD_DIR"])
+    return jsonify(analyze_video(video_path)), 200
 
-    report = analyze_video(file_path)
-    
-    return jsonify(report)
 
 if __name__ == "__main__":
     app.run(debug=True)
