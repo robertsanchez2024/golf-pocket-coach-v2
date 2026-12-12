@@ -5,7 +5,7 @@ flask-cors==6.0.2
 itsdangerous==2.2.0
 Jinja2==3.1.6
 MarkupSafe==3.0.3
-# Newer MediaPipe releases removed mp.solutions, which pose_landmarks.py uses.
+# Newer MediaPipe releases removed mp.solutions, which body.py uses.
 mediapipe==0.10.21
 numpy==1.26.4
 opencv-contrib-python==4.11.0.86

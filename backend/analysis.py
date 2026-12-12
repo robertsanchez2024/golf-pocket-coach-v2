@@ -1,47 +1,27 @@
-import math
+from angles import hip_hinge, knee_flex
+from body import find_body
+from setup_frame import find_setup_frame
 
-from errors import VideoError
-from pose_landmarks import HIP_HINGE_RANGE, KNEE_FLEX_RANGE, PoseLandmarkExtractor
-from videoanalysis import find_address_frame
+# Provisional: the studies behind these measure the body differently than we do.
+# Pro reference ranges (degrees) — based on PGA tour biomechanics data
+# Sources: TPI (Titleist Performance Institute), PGA teaching standards
+KNEE_FLEX_RANGE = (15, 25)  # Rory/Tiger both ~15-20° at address
+# Forward bend from vertical; pros average about 40 (GOLFTEC; JSSM 2018 study of 11 KPGA pros)
+HIP_HINGE_RANGE = (35, 45)
 
 
 def analyze_video(video_path: str) -> dict:
-    """Analyze one video. The result matches AnalysisReport in frontend/src/types.ts."""
-    frame_number = find_address_frame(video_path)
-
-    stance = PoseLandmarkExtractor(video_path).analyze_stance(frame_number=frame_number)
-    if "error" in stance:
-        raise no_golfer()
-
-    return {"metrics": build_metrics(stance)}
-
-
-def no_golfer() -> VideoError:
-    return VideoError(
-        "no_golfer",
-        "We couldn't see your full body. Film from your side with the camera pointing at the target, "
-        "and keep your head and feet in frame.",
-    )
-
-
-def build_metrics(stance: dict) -> list[dict]:
-    """Turn the raw stance checks into the list the frontend shows.
+    """Analyze one video. The result matches AnalysisReport in frontend/src/types.ts.
 
     Spine tilt is left out: from the side, one shoulder hides the other, so it needs a front-view video.
     """
-    knees = stance["knee_flex"]
-    # Only the near knee: the far one is mostly hidden, and averaging can make two bad knees look good.
-    flex = knees[f"{knees['near_side']}_knee_flex_deg"]
-    hinge = stance["hip_hinge"]["forward_bend_deg"]
-
-    # A joint can be missing, or two joints can land on the same point and give NaN, which isn't valid JSON.
-    if any(v is None or math.isnan(v) for v in (flex, hinge)):
-        raise no_golfer()
-
-    return [
-        metric("hips", "Hip hinge", hinge, HIP_HINGE_RANGE),
-        metric("knees", "Knee flex", flex, KNEE_FLEX_RANGE),
-    ]
+    body = find_body(find_setup_frame(video_path))
+    return {
+        "metrics": [
+            metric("hips", "Hip hinge", hip_hinge(body), HIP_HINGE_RANGE),
+            metric("knees", "Knee flex", knee_flex(body), KNEE_FLEX_RANGE),
+        ]
+    }
 
 
 def metric(zone: str, label: str, value: float, pro_range: tuple[int, int]) -> dict:

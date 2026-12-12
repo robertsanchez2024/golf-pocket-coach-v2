@@ -1,21 +1,29 @@
+"""Finding the golfer's setup in a video. Only this module reads video files."""
+
+import logging
+
 import cv2
+import numpy as np
 
 from errors import VideoError
-from video import open_video
+
+logger = logging.getLogger(__name__)
 
 # A small file can still hold a huge amount of video, so the 100 MB upload limit isn't enough.
 MAX_FRAMES = 3600  # 2 minutes at 30 fps, 1 minute at 60 fps, 15 seconds of 240 fps slow motion
 MAX_FRAME_SIDE = 4096  # 4K
 
+SAMPLE_EVERY = 5  # Compare every 5th frame. Neighboring frames are nearly the same, and converting them is slow.
 
-def find_address_frame(video_path: str, sample_every: int = 5) -> int:
+
+def find_setup_frame(video_path: str) -> np.ndarray:
     """
-    Scans the video for the address/setup frame — the last still frame
+    Scans the video for the setup (address) frame — the last still frame
     before the swing motion spike begins.
 
     Computes frame-to-frame pixel difference on sampled frames,
     then finds the last low-motion frame before the first big spike.
-    Returns the frame index (in original video frame numbers).
+    Returns the picture, the right way up.
 
     Raises VideoError if the file can't be read, is too much video to analyze,
     or has no still moment before a swing.
@@ -25,13 +33,13 @@ def find_address_frame(video_path: str, sample_every: int = 5) -> int:
         raise VideoError("unreadable_video", "We couldn't open that file. Choose an MP4 or MOV video.")
 
     try:
-        motion_scores = score_motion(cap, sample_every)
+        motion_scores = score_motion(cap)
     finally:
         cap.release()
 
     if not motion_scores:
         # Almost no frames could be read: a broken file, or a photo renamed to .mp4.
-        raise VideoError("unreadable_video", "We couldn't read that video. Choose another MP4 or MOV.")
+        raise unreadable_video()
 
     no_setup = VideoError(
         "no_setup",
@@ -54,13 +62,47 @@ def find_address_frame(video_path: str, sample_every: int = 5) -> int:
 
     # Among all frames before the swing spike, pick the one with lowest motion
     pre_swing = motion_scores[:swing_start_idx]
-    address_frame_idx, _ = min(pre_swing, key=lambda x: x[1])
+    setup_frame_idx, _ = min(pre_swing, key=lambda x: x[1])
 
-    print(f"Address frame detected at frame {address_frame_idx}")
-    return address_frame_idx
+    logger.info("Setup found at frame %d", setup_frame_idx)
+    return read_frame(video_path, setup_frame_idx)
 
 
-def score_motion(cap: cv2.VideoCapture, sample_every: int) -> list[tuple[int, float]]:
+def open_video(video_path: str) -> cv2.VideoCapture:
+    """Open a video so its frames come out the right way up.
+
+    Phones store portrait video sideways with a tag saying how to turn it. OpenCV ignores the tag unless asked.
+    """
+    cap = cv2.VideoCapture(video_path)
+    cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
+    return cap
+
+
+def read_frame(video_path: str, frame_number: int) -> np.ndarray:
+    """Read one frame by counting from the start, the same way score_motion counts.
+
+    The scan can't keep this picture: which frame is the setup is only known once the whole video has been scored,
+    and keeping every candidate takes hundreds of MB in 4K. Jumping straight to it would be a bit faster, but can
+    land on a different frame in some videos.
+    """
+    cap = open_video(video_path)
+    try:
+        for _ in range(frame_number + 1):
+            if not cap.grab():
+                raise unreadable_video()
+        ret, frame = cap.retrieve()
+        if not ret:
+            raise unreadable_video()
+        return frame
+    finally:
+        cap.release()
+
+
+def unreadable_video() -> VideoError:
+    return VideoError("unreadable_video", "We couldn't read that video. Choose another MP4 or MOV.")
+
+
+def score_motion(cap: cv2.VideoCapture) -> list[tuple[int, float]]:
     """How much the picture changed at each sampled frame, as (frame index, score)."""
     if max(cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) > MAX_FRAME_SIDE:
         raise VideoError("resolution_too_high", "This video's resolution is too high. Film in 4K or lower.")
@@ -79,7 +121,7 @@ def score_motion(cap: cv2.VideoCapture, sample_every: int) -> list[tuple[int, fl
                 "This video is too long. Trim it, but keep a few seconds of you standing still before the swing.",
             )
 
-        if frame_idx % sample_every == 0:
+        if frame_idx % SAMPLE_EVERY == 0:
             ret, frame = cap.retrieve()
             if not ret:
                 break
