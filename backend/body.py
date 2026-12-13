@@ -1,5 +1,6 @@
-"""Finding the golfer's body in a picture. Only this module knows about MediaPipe."""
+"""Finding the golfer's body in pictures. Only this module knows about MediaPipe."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -47,6 +48,41 @@ class Body:
         shoulder_width = np.linalg.norm(self.left_shoulder - self.right_shoulder)
         torso_length = np.linalg.norm(self.mid_shoulder - self.mid_hip)
         return bool(shoulder_width <= MAX_SHOULDER_WIDTH * torso_length)
+
+
+@dataclass(frozen=True)
+class Look:
+    """Roughly where the golfer is in one frame of the video. Each point is the middle of the left and right one."""
+
+    frame_number: int
+    shoulders: np.ndarray
+    hips: np.ndarray
+    hands: np.ndarray
+
+
+def follow_body(frames: Iterable[tuple[int, np.ndarray]]) -> list[Look]:
+    """Follow the golfer through (frame number, upright picture) pairs. Skips frames where nobody is found.
+
+    Unlike find_body, this accepts joints MediaPipe had to guess: in a swing, the body often hides the hands.
+    """
+    looks = []
+    # static_image_mode=False lets MediaPipe use the last frame to find the body in the next one, which is faster.
+    with mp.solutions.pose.Pose(static_image_mode=False) as pose:
+        for frame_number, picture in frames:
+            results = pose.process(cv2.cvtColor(picture, cv2.COLOR_BGR2RGB))
+            if not results.pose_landmarks:
+                continue
+            landmarks = results.pose_landmarks.landmark
+            shoulders, hips, hands = (middle(landmarks, part, picture) for part in ("SHOULDER", "HIP", "WRIST"))
+            looks.append(Look(frame_number, shoulders, hips, hands))
+    return looks
+
+
+def middle(landmarks: Any, part: str, picture: np.ndarray) -> np.ndarray:
+    """The point between the left and right joint, in pixels."""
+    left, right = (landmarks[mp.solutions.pose.PoseLandmark[f"{side}_{part}"]] for side in ("LEFT", "RIGHT"))
+    height, width = picture.shape[:2]
+    return np.array([(left.x + right.x) / 2 * width, (left.y + right.y) / 2 * height])
 
 
 def find_body(picture: np.ndarray) -> Body:
