@@ -38,9 +38,11 @@ def make_video(tmp_path_factory):
     Its top third is bright when shown upright.
     """
 
-    def make(frames: int = 60, size: tuple[int, int] = (160, 120), stored_turned: int | None = None) -> bytes:
+    def make(
+        frames: int = 60, size: tuple[int, int] = (160, 120), stored_turned: int | None = None, fps: int = 30
+    ) -> bytes:
         path = tmp_path_factory.mktemp("video") / "clip.mp4"
-        writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 30, size)
+        writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
         assert writer.isOpened()
         for _ in range(frames):
             frame = np.zeros((size[1], size[0], 3), np.uint8)

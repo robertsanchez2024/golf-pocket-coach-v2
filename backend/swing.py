@@ -42,19 +42,28 @@ def find_setup(looks: list[Look]) -> int | None:
     torso = np.median([np.linalg.norm(look.shoulders - look.hips) for look in looks])
     if torso == 0:
         return None
-    height = np.array([look.shoulders[1] - look.hands[1] for look in looks]) / torso
+    height = remove_spikes(np.array([look.shoulders[1] - look.hands[1] for look in looks]) / torso)
     hands = smooth(np.array([look.hands - look.hips for look in looks]) / torso)
+    # Measure time in frames, not in looks: looks are missing where nobody was found.
+    frames = np.array([look.frame_number for look in looks])
 
+    found = None
     stretches = split_by_height(height)
-    for i in range(len(stretches) - 4, -1, -1):
+    i = 0
+    while i + 4 <= len(stretches):
+        # High and low stretches always take turns, so starting on a low one gives low, high, low, high.
         setup, top, hit, finish = stretches[i : i + 4]
-        if setup.high:
-            continue
-        start = find_start(hands, setup, top)
-        backswing = max(1, top.first - start)
-        if finish.first - top.last <= MAX_HIT_TIME * backswing:
-            return looks[max(setup.first, round(start - STEP_BACK * backswing))].frame_number
-    return None
+        if not setup.high:
+            start = find_start(hands, frames, setup, top)
+            backswing = frames[top.first] - frames[start]
+            if frames[finish.first] - frames[top.last] <= MAX_HIT_TIME * backswing:
+                still = np.abs(frames - (frames[start] - STEP_BACK * backswing)).argmin()
+                found = looks[max(setup.first, int(still))].frame_number
+                # Go past this swing. Otherwise its hit, its finish and a hand raised later look like another one.
+                i += 4
+                continue
+        i += 1
+    return found
 
 
 def split_by_height(height: np.ndarray) -> list[Stretch]:
@@ -71,17 +80,26 @@ def split_by_height(height: np.ndarray) -> list[Stretch]:
     return stretches
 
 
-def find_start(hands: np.ndarray, setup: Stretch, top: Stretch) -> int:
+def find_start(hands: np.ndarray, frames: np.ndarray, setup: Stretch, top: Stretch) -> int:
     """Where the backswing starts: the bend between hands that barely move and hands that move quickly to the top."""
-    rise = top.first - setup.last
-    begin = max(setup.first, setup.last - SEARCH_BACK * rise)
+    rise = frames[top.first] - frames[setup.last]
+    begin = max(setup.first, int(np.searchsorted(frames, frames[setup.last] - SEARCH_BACK * rise)))
     path = hands[begin : top.first + 1]
     to_go = np.linalg.norm(path - path[-1], axis=1)  # distance left to the top
     if to_go.max() == 0:
         return setup.last
     # Going from (time 0, all of it left) to (time 1, none left), the bend is the point that sticks out the most.
-    time = np.linspace(0, 1, len(path))
+    time = (frames[begin : top.first + 1] - frames[begin]) / (frames[top.first] - frames[begin])
     return begin + int(np.argmax(time + to_go / to_go.max()))
+
+
+def remove_spikes(height: np.ndarray) -> np.ndarray:
+    """Lower any look that is higher than both of its neighbors, because hands stay up for longer than one look.
+
+    Single low looks stay: at full speed, the hit can be that short.
+    """
+    before, after = np.r_[-np.inf, height[:-1]], np.r_[height[1:], -np.inf]
+    return np.minimum(height, np.maximum(before, after))
 
 
 def smooth(points: np.ndarray) -> np.ndarray:

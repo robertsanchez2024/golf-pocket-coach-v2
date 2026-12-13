@@ -20,6 +20,9 @@ MAX_FRAME_SIDE = 4096  # 4K
 LOOKS_PER_SECOND = 15
 LOOK_SIZE = 640  # longest side, in pixels
 
+MAX_FPS = 300  # Phones film slow motion at up to 240. Some files give a much higher number that isn't a frame rate.
+USUAL_FPS = 30
+
 
 def find_setup_frame(video_path: str) -> np.ndarray:
     """
@@ -90,7 +93,10 @@ def sample_frames(cap: cv2.VideoCapture) -> Iterator[tuple[int, np.ndarray]]:
     if max(cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) > MAX_FRAME_SIDE:
         raise VideoError("resolution_too_high", "This video's resolution is too high. Film in 4K or lower.")
 
-    every = max(1, round(cap.get(cv2.CAP_PROP_FPS) / LOOKS_PER_SECOND))
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    if not 1 <= fps <= MAX_FPS:  # also true when it isn't a number
+        fps = USUAL_FPS
+    every = max(1, round(fps / LOOKS_PER_SECOND))
     frame_idx = 0
 
     # grab() moves to the next frame. retrieve() does the slow conversion to an image,
@@ -100,7 +106,8 @@ def sample_frames(cap: cv2.VideoCapture) -> Iterator[tuple[int, np.ndarray]]:
         if frame_idx >= MAX_FRAMES:
             raise VideoError(
                 "too_long",
-                "This video is too long. Trim it, but keep a few seconds of you standing still before the swing.",
+                "This video is too long. Trim it, but keep the whole swing "
+                "and a few seconds of you standing still before it.",
             )
 
         if frame_idx % every == 0:

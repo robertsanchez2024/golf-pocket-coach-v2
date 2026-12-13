@@ -32,9 +32,11 @@ Each clip has its setup marked by hand, from [GolfDB](https://github.com/wmcnall
 
 We joined 34 pairs of clips to imitate a practice swing and then a real one. It was right in 29, late in 3, and picked the first swing in 2.
 
+A review then found that raising a hand soon after the finish could be mistaken for another swing. After fixing that, the second row is 43, but 40 is the fairer number, because those clips had been used by then.
+
 ## What still gives wrong answers
 
-- A full practice swing after the real one is measured instead.
+- A full practice swing after the real one is measured instead. Lowering and raising the hands twice after the finish can look like one.
 - Slow motion is weakest: 4 of 10 were a bit late.
 - With two golfers side by side, it usually finds no swing.
 

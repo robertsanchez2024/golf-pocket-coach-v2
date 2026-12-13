@@ -195,7 +195,9 @@ def golfer(monkeypatch):
                 scale = min(width, height)
                 landmarks = []
                 # Where the hands are on each look, measured like the other joints: 0 is hip height, -0.3 the shoulders.
-                hands = 0 if not swings else dict(enumerate([-0.2, -0.4, 0, -0.4, -0.4], start=15)).get(self.looks, 0)
+                hands = (
+                    0 if not swings else dict(enumerate([-0.2, -0.4, -0.4, 0, -0.4, -0.4], start=15)).get(self.looks, 0)
+                )
                 self.looks += 1
                 following = {"Left Shoulder": (0, -0.3), "Right Shoulder": (0, -0.3)}
                 following |= {"Left Wrist": (0.1, hands), "Right Wrist": (0.1, hands)}
