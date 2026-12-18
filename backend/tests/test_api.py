@@ -93,11 +93,12 @@ def test_file_that_is_not_really_a_video(client):
 
 
 def test_video_with_one_frame(client, make_video):
-    res = analyze(client, make_video(movement=False, frames=1))
+    res = analyze(client, make_video(frames=1))
     assert (res.status_code, res.json["code"]) == (400, "unreadable_video")
 
 
-def test_video_that_stops_being_readable_after_the_scan(client, make_video, monkeypatch):
+def test_video_that_stops_being_readable_after_the_scan(client, make_video, golfer, monkeypatch):
+    golfer()
     open_video = setup_frame.open_video
     opened = []
 
@@ -106,14 +107,14 @@ def test_video_that_stops_being_readable_after_the_scan(client, make_video, monk
         return open_video(path if len(opened) == 1 else "missing.mp4")
 
     monkeypatch.setattr("setup_frame.open_video", fail_the_second_time)
-    res = analyze(client, make_video(movement=True))
+    res = analyze(client, make_video())
 
     assert len(opened) == 2
     assert (res.status_code, res.json["code"]) == (400, "unreadable_video")
 
 
 def test_video_with_too_many_frames(client, make_video, monkeypatch):
-    video = make_video(movement=True)
+    video = make_video()
     monkeypatch.setattr("setup_frame.MAX_FRAMES", 59)
     res = analyze(client, video)
     assert (res.status_code, res.json["code"]) == (400, "too_long")
@@ -123,17 +124,18 @@ def test_video_with_too_many_frames(client, make_video, monkeypatch):
 
 
 def test_video_with_too_high_resolution(client, make_video):
-    res = analyze(client, make_video(movement=True, frames=10, size=(4112, 64)))
+    res = analyze(client, make_video(frames=10, size=(4112, 64)))
     assert (res.status_code, res.json["code"]) == (400, "resolution_too_high")
 
 
-def test_video_without_movement(client, make_video):
-    res = analyze(client, make_video(movement=False))
+def test_video_without_a_swing(client, make_video, golfer):
+    golfer(swings=False)
+    res = analyze(client, make_video())
     assert (res.status_code, res.json["code"]) == (400, "no_setup")
 
 
 def test_video_without_a_golfer(client, make_video):
-    res = analyze(client, make_video(movement=True))
+    res = analyze(client, make_video())
     assert (res.status_code, res.json["code"]) == (400, "no_golfer")
 
 
@@ -157,12 +159,15 @@ PORTRAIT, LANDSCAPE, SQUARE = (120, 160), (160, 120), (120, 120)
 def golfer(monkeypatch):
     """Stand in for MediaPipe, so tests can choose the body it finds. The rest of the analysis is real.
 
+    Following the golfer through the video shows someone who stands still, then swings (unless swings=False).
+    The other settings are for the body measured at setup.
+
     The body bends forward by hinge degrees, with knees bent by flex degrees. The right side faces the camera.
     moved and visibility change single joints, for example moved={"Right Ankle": (0, 0.8)}. Positions are measured
     from the middle of the picture, as a share of its shorter side.
     """
 
-    def place(hinge=40, flex=20, far_flex=None, moved=None, visibility=None):
+    def place(hinge=40, flex=20, far_flex=None, moved=None, visibility=None, swings=True):
         lean = math.radians(hinge)
         points = {}
         for side, bend in (("Left", flex if far_flex is None else far_flex), ("Right", flex)):
@@ -175,8 +180,9 @@ def golfer(monkeypatch):
         seen = {"Left Knee": 0.4} | (visibility or {})
 
         class FakePose:
-            def __init__(self, **_):
-                pass
+            def __init__(self, static_image_mode):
+                self.measuring = static_image_mode
+                self.looks = 0
 
             def __enter__(self):
                 return self
@@ -188,9 +194,17 @@ def golfer(monkeypatch):
                 height, width = image.shape[:2]
                 scale = min(width, height)
                 landmarks = []
+                # Where the hands are on each look, measured like the other joints: 0 is hip height, -0.3 the shoulders.
+                hands = (
+                    0 if not swings else dict(enumerate([-0.2, -0.4, -0.4, 0, -0.4, -0.4], start=15)).get(self.looks, 0)
+                )
+                self.looks += 1
+                following = {"Left Shoulder": (0, -0.3), "Right Shoulder": (0, -0.3)}
+                following |= {"Left Wrist": (0.1, hands), "Right Wrist": (0.1, hands)}
+                seen_points = points if self.measuring else following
                 for landmark in mp.solutions.pose.PoseLandmark:
                     name = landmark.name.replace("_", " ").title()  # RIGHT_KNEE -> Right Knee
-                    x, y = points.get(name, (0, 0))
+                    x, y = seen_points.get(name, (0, 0))
                     # Like MediaPipe: x is a fraction of the width, y a fraction of the height, and z a rough guess.
                     landmarks.append(
                         SimpleNamespace(
@@ -215,7 +229,7 @@ def values(res) -> dict:
 @pytest.mark.parametrize("name", ["swing.mp4", "IMG_1.MOV"])
 def test_report_matches_what_the_frontend_expects(client, make_video, golfer, name):
     golfer(hinge=30, flex=20)
-    res = analyze(client, make_video(movement=True), name)
+    res = analyze(client, make_video(), name)
 
     assert res.status_code == 200
     assert res.json == {
@@ -229,7 +243,7 @@ def test_report_matches_what_the_frontend_expects(client, make_video, golfer, na
 @pytest.mark.parametrize("size", [PORTRAIT, LANDSCAPE, SQUARE])
 def test_angles_do_not_depend_on_the_shape_of_the_video(client, make_video, golfer, size):
     golfer(hinge=40, flex=20)
-    assert values(analyze(client, make_video(movement=True, size=size))) == {"hips": 40, "knees": 20}
+    assert values(analyze(client, make_video(size=size))) == {"hips": 40, "knees": 20}
 
 
 @pytest.mark.parametrize("turn", [90, 270])
@@ -241,17 +255,18 @@ def test_phone_video_stored_sideways_is_turned_upright(client, make_video, golfe
     process = pose.process
     monkeypatch.setattr(pose, "process", lambda self, image: images.append(image) or process(self, image))
 
-    analyze(client, make_video(movement=True, size=LANDSCAPE, stored_turned=turn))
+    analyze(client, make_video(size=LANDSCAPE, stored_turned=turn))
 
-    (image,) = images
-    assert image.shape[:2] == (160, 120)
-    assert image[:20].mean() > 200
-    assert image[-20:].mean() < 50
+    assert len(images) > 1  # following the golfer, then measuring the setup
+    for image in images:
+        assert image.shape[:2] == (160, 120)
+        assert image[:20].mean() > 200
+        assert image[-20:].mean() < 50
 
 
 def test_only_the_knee_facing_the_camera_counts(client, make_video, golfer):
     golfer(flex=35, far_flex=5)
-    assert values(analyze(client, make_video(movement=True)))["knees"] == 35
+    assert values(analyze(client, make_video()))["knees"] == 35
 
 
 @pytest.mark.parametrize(
@@ -264,7 +279,7 @@ def test_only_the_knee_facing_the_camera_counts(client, make_video, golfer):
 )
 def test_body_partly_out_of_sight_is_rejected(client, make_video, golfer, hidden):
     golfer(**hidden)
-    res = analyze(client, make_video(movement=True))
+    res = analyze(client, make_video())
     assert (res.status_code, res.json["code"]) == (400, "no_golfer")
 
 
@@ -275,13 +290,13 @@ def shoulders_apart(width: float) -> dict:
 
 def test_video_filmed_from_the_front_is_rejected(client, make_video, golfer):
     golfer(moved=shoulders_apart(0.16))
-    res = analyze(client, make_video(movement=True))
+    res = analyze(client, make_video())
     assert (res.status_code, res.json["code"]) == (400, "wrong_view")
 
 
 def test_shoulders_slightly_apart_are_fine(client, make_video, golfer):
     golfer(moved=shoulders_apart(0.14))
-    assert values(analyze(client, make_video(movement=True)))["hips"] == 0
+    assert values(analyze(client, make_video()))["hips"] == 0
 
 
 @pytest.mark.parametrize("value, status", [(34.9, "low"), (35, "good"), (45, "good"), (45.1, "high")])
@@ -295,5 +310,5 @@ def test_the_ends_of_the_pro_range_count_as_good(value, status):
 )
 def test_joints_on_the_same_point_are_not_reported_as_numbers(client, make_video, golfer, moved):
     golfer(moved=moved)
-    res = analyze(client, make_video(movement=True))
+    res = analyze(client, make_video())
     assert (res.status_code, res.json["code"]) == (400, "no_golfer")

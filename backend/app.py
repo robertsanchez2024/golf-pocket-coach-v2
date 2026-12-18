@@ -35,7 +35,7 @@ def handle_too_big(_: HTTPException) -> tuple[Response, int]:
     return error_response(
         "too_big",
         f"This video is over {MAX_VIDEO_MB} MB. "
-        "Trim it, but keep a few seconds of you standing still before the swing.",
+        "Trim it, but keep the whole swing and a few seconds of you standing still before it.",
         413,
     )
 

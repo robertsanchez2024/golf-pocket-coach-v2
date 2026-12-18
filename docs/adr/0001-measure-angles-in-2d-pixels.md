@@ -45,7 +45,7 @@ We found no study that checks MediaPipe's golf angles against motion capture.
 ## What still gives wrong answers
 
 - Filming off-angle changes a 2D angle. Videos from the front or back are rejected, but smaller errors aren't noticed.
-- The wrong setup frame gives correct angles for the wrong moment.
+- The wrong setup frame gives correct angles for the wrong moment ([how we find it](0002-find-the-setup-from-the-last-swing.md)).
 - The pro ranges are provisional, because the studies measure the body differently than we do.
 
 ## When to look again
