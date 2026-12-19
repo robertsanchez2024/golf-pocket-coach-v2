@@ -128,6 +128,12 @@ def test_video_with_too_high_resolution(client, make_video):
     assert (res.status_code, res.json["code"]) == (400, "resolution_too_high")
 
 
+@pytest.mark.parametrize("size", [(4096, 2), (2, 4096)])
+def test_video_too_thin_to_show_a_golfer(client, make_video, size):
+    res = analyze(client, make_video(frames=4, size=size))
+    assert (res.status_code, res.json["code"]) == (400, "unreadable_video")
+
+
 def test_video_without_a_swing(client, make_video, golfer):
     golfer(swings=False)
     res = analyze(client, make_video())

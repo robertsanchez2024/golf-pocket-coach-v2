@@ -19,6 +19,7 @@ MAX_FRAME_SIDE = 4096  # 4K
 # Following the body doesn't need every frame or every pixel.
 LOOKS_PER_SECOND = 15
 LOOK_SIZE = 640  # longest side, in pixels
+MIN_LOOK_SIDE = 32  # shortest side after shrinking. No golfer fits in a strip thinner than this.
 
 MAX_FPS = 300  # Phones film slow motion at up to 240. Some files give a much higher number that isn't a frame rate.
 USUAL_FPS = 30
@@ -115,6 +116,9 @@ def sample_frames(cap: cv2.VideoCapture) -> Iterator[tuple[int, np.ndarray]]:
             if not ret:
                 break
             scale = min(1, LOOK_SIZE / max(frame.shape[:2]))
+            if min(frame.shape[:2]) * scale < MIN_LOOK_SIDE:
+                # Shrinking a very thin video would leave no pixels at all.
+                raise unreadable_video()
             yield frame_idx, cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
 
         frame_idx += 1
