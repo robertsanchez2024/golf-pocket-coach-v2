@@ -31,6 +31,7 @@ npm ci
 npm run format
 npm run lint
 npm run build
+npm test
 ```
 
 | Tool | What it catches |
@@ -38,4 +39,4 @@ npm run build
 | Ruff, Prettier | Formatting, so reviews are about the code and not its layout. Ruff also finds common Python mistakes |
 | mypy, TypeScript | Values of the wrong type, such as using a body point that wasn't found |
 | ESLint | Common React and JavaScript mistakes |
-| pytest | Behavior that changed by accident |
+| pytest, Vitest | Behavior that changed by accident |

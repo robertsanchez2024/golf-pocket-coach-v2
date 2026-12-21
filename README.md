@@ -2,7 +2,7 @@
 
 AI-powered golf swing analysis — full-stack rebuild with React + TypeScript + Flask + PostgreSQL.
 
-Under active development
+Under active development. You can upload a swing video and see your hip hinge and knee flex at setup, next to provisional pro ranges.
 
 ## Tech Stack
 - **Frontend:** React, TypeScript, Tailwind CSS
@@ -30,6 +30,26 @@ To run the tests:
 ```
 pip install -r requirements-dev.txt
 pytest
+```
+
+## Run the frontend
+
+Needs Node.js 24. Start the backend first, then in a second terminal:
+
+```
+cd frontend
+npm ci
+npm run dev
+```
+
+Then open the address it prints, usually http://localhost:5173.
+
+`VITE_API_URL` is the backend's address. `npm run dev` reads it from `frontend/.env.development`, which is set to http://127.0.0.1:5000. To use another address, put `VITE_API_URL=...` in `frontend/.env.development.local`, which git ignores. A production build uses the site it's served from, unless you set `VITE_API_URL` when you run `npm run build`.
+
+To run the tests:
+
+```
+npm test
 ```
 
 ## Contributing
