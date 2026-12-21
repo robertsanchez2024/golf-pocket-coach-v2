@@ -77,10 +77,23 @@ test('there is nothing to upload and no angles at the start', () => {
   expect(screen.queryByText('Hip hinge')).toBeNull()
 })
 
-test('a file that is not MP4 or MOV is refused before sending', () => {
-  choose('swing.avi')
-  expect(errorText()).toBe('Choose an MP4 or MOV video.')
+test.each(['swing.avi', 'mp4', '.mp4'])('%s is refused before sending', (name) => {
+  choose(name)
+  expect(errorText()).toBe(`${name} isn't an MP4 or MOV. Choose an MP4 or MOV video.`)
   expect(isOff('Upload video')).toBe(true)
+})
+
+test.each(['.swing.MOV', 'swing..mp4'])('%s is accepted, like on the server', (name) => {
+  choose(name)
+  expect(errorText()).toBe('')
+  expect(isOff('Upload video')).toBe(false)
+})
+
+test('each bad choice in a row gets its own message, tied to the file picker', () => {
+  choose('first.avi')
+  choose('second.avi')
+  expect(errorText()).toMatch(/^second\.avi/)
+  expect(input().getAttribute('aria-describedby')).toContain(screen.getByRole('alert').id)
 })
 
 test('a file over 100 MB is refused before sending', () => {
@@ -194,12 +207,16 @@ test('an HTML error page during the upload gets a readable message and a retry',
   expect(isOff('Upload again')).toBe(false)
 })
 
-test('an analysis that answers with the wrong JSON does not crash', async () => {
-  fetchMock.mockResolvedValueOnce(json(200, null))
-  choose()
-  await upload()
-  await waitFor(() => expect(errorText()).toMatch(/couldn't read/))
-})
+test.each([null, { metrics: [] }, { metrics: [{}] }, { metrics: [null] }])(
+  'an analysis that answers with %j shows an error instead of crashing',
+  async (body) => {
+    fetchMock.mockResolvedValueOnce(json(200, body))
+    choose()
+    await upload()
+    await waitFor(() => expect(errorText()).toMatch(/couldn't read/))
+    expect(button('Try again')).toBeTruthy()
+  },
+)
 
 test('a connection dropped during the upload uploads again', async () => {
   choose()
@@ -213,14 +230,17 @@ test('a connection dropped during the upload uploads again', async () => {
 })
 
 test.each([
-  ['a dropped connection', () => Promise.reject(new TypeError('Failed to fetch'))],
-  ['a server error', async () => json(500, { error: 'Try again.', code: 'server_error' })],
-])('after %s, the analysis is retried without uploading again', async (_, fail) => {
+  ['a dropped connection', DROPPED, () => Promise.reject(new TypeError('Failed to fetch'))],
+  ['a server error', /^Oops\.$/, async () => json(500, { error: 'Oops.', code: 'server_error' })],
+  ['an HTML page', /couldn't read/, async () => new Response('<html>', { status: 502 })],
+])('after %s, the analysis is retried without uploading again', async (_, message, fail) => {
   fetchMock.mockImplementationOnce(fail).mockResolvedValueOnce(json(200, REPORT))
   choose()
   await upload()
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+  const retry = await screen.findByRole('button', { name: 'Try again' })
+  expect(errorText()).toMatch(message)
+  fireEvent.click(retry)
   expect(await screen.findByText('32.9°')).toBeTruthy()
   expect(FakeXhr.sent).toHaveLength(1)
   expect(fetchMock.mock.calls[1][1]?.body).toBe('{"videoId":"abc"}')
@@ -228,12 +248,19 @@ test.each([
 })
 
 test('a video the server no longer has is uploaded again', async () => {
-  fetchMock.mockResolvedValueOnce(json(404, { error: 'Upload it again.', code: 'video_not_found' }))
+  fetchMock
+    .mockResolvedValueOnce(json(404, { error: 'Upload it again.', code: 'video_not_found' }))
+    .mockResolvedValueOnce(json(200, REPORT))
   choose()
-  await upload()
+  await upload('old-id')
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Upload again' }))
+  const retry = await screen.findByRole('button', { name: 'Upload again' })
+  expect(errorText()).toBe('Upload it again.')
+  fireEvent.click(retry)
   expect(FakeXhr.sent).toHaveLength(2)
+  await act(async () => FakeXhr.sent[1].answer(201, '{"videoId": "new-id"}'))
+  expect(await screen.findByText('32.9°')).toBeTruthy()
+  expect(fetchMock.mock.calls[1][1]?.body).toBe('{"videoId":"new-id"}')
 })
 
 test('choosing a second video clears the angles and uploads the new one', async () => {

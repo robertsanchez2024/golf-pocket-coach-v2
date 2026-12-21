@@ -1,4 +1,4 @@
-import type { AnalysisReport, ApiError } from './types'
+import type { AnalysisReport, ApiError, SwingMetric } from './types'
 
 // With no URL set, requests go to the site that served the page.
 const API_URL: string = import.meta.env.VITE_API_URL ?? ''
@@ -86,7 +86,21 @@ function isUpload(data: unknown): data is { videoId: string } {
 }
 
 function isReport(data: unknown): data is AnalysisReport {
-  return Array.isArray((data as Partial<AnalysisReport> | null)?.metrics)
+  const metrics: unknown = (data as Partial<AnalysisReport> | null)?.metrics
+  return Array.isArray(metrics) && metrics.length > 0 && metrics.every(isMetric)
+}
+
+// Checks what the screen shows. A missing value would crash the whole page while it's drawn.
+function isMetric(data: unknown): data is SwingMetric {
+  const metric = data as Partial<SwingMetric> | null
+  const range: unknown = metric?.proRange
+  return (
+    typeof metric?.label === 'string' &&
+    typeof metric.value === 'number' &&
+    Array.isArray(range) &&
+    range.length === 2 &&
+    range.every((limit) => typeof limit === 'number')
+  )
 }
 
 function isApiError(data: unknown): data is ApiError {

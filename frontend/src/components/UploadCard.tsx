@@ -89,7 +89,7 @@ function UploadCard({ onReportChange }: UploadCardProps) {
         id="video"
         type="file"
         accept=".mp4,.mov"
-        aria-describedby="chosen-video filming-tips"
+        aria-describedby="upload-error chosen-video filming-tips"
         className="peer sr-only"
         disabled={busy}
         onChange={chooseFile}
@@ -119,7 +119,7 @@ function UploadCard({ onReportChange }: UploadCardProps) {
       <p role="status" className="mt-4 text-gray-700">
         {!error && STATUS_TEXT[phase]}
       </p>
-      <p role="alert" className="text-red-700">
+      <p id="upload-error" role="alert" className="break-words text-red-700">
         {error}
       </p>
 
@@ -140,11 +140,15 @@ function UploadCard({ onReportChange }: UploadCardProps) {
 }
 
 function findProblem(file: File): string | null {
+  // The messages name the file, so screen readers also announce a second bad choice in a row.
   // The server goes by the name too. Browsers don't agree on the type they report for MOV.
-  if (!/\.(mp4|mov)$/i.test(file.name)) return 'Choose an MP4 or MOV video.'
+  // Like the server, this doesn't count ".mp4" with nothing before it.
+  if (!/[^.].*\.(mp4|mov)$/i.test(file.name)) {
+    return `${file.name} isn't an MP4 or MOV. Choose an MP4 or MOV video.`
+  }
   if (file.size > MAX_VIDEO_MB * 1024 * 1024) {
     return (
-      `This video is over ${MAX_VIDEO_MB} MB. ` +
+      `${file.name} is over ${MAX_VIDEO_MB} MB. ` +
       'Trim it, but keep the whole swing and a few seconds of you standing still before it.'
     )
   }
