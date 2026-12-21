@@ -89,11 +89,17 @@ test.each(['.swing.MOV', 'swing..mp4'])('%s is accepted, like on the server', (n
   expect(isOff('Upload video')).toBe(false)
 })
 
-test('each bad choice in a row gets its own message, tied to the file picker', () => {
-  choose('first.avi')
-  choose('second.avi')
-  expect(errorText()).toMatch(/^second\.avi/)
-  expect(input().getAttribute('aria-describedby')).toContain(screen.getByRole('alert').id)
+test.each([
+  ['avi', 1000],
+  ['mp4', MAX_BYTES + 1],
+])('each bad .%s in a row gets its own message, tied to the file picker', (ending, size) => {
+  for (const name of [`first.${ending}`, `second.${ending}`]) {
+    choose(name, size)
+    expect(errorText()).toContain(name)
+    expect(isOff('Upload video')).toBe(true)
+  }
+  const describedBy = input().getAttribute('aria-describedby')!.split(' ')
+  expect(describedBy.map((id) => document.getElementById(id))).toContain(screen.getByRole('alert'))
 })
 
 test('a file over 100 MB is refused before sending', () => {
@@ -207,16 +213,25 @@ test('an HTML error page during the upload gets a readable message and a retry',
   expect(isOff('Upload again')).toBe(false)
 })
 
-test.each([null, { metrics: [] }, { metrics: [{}] }, { metrics: [null] }])(
-  'an analysis that answers with %j shows an error instead of crashing',
-  async (body) => {
-    fetchMock.mockResolvedValueOnce(json(200, body))
-    choose()
-    await upload()
-    await waitFor(() => expect(errorText()).toMatch(/couldn't read/))
-    expect(button('Try again')).toBeTruthy()
-  },
-)
+const HIPS = JSON.stringify(REPORT.metrics[0])
+test.each([
+  'null',
+  '{"metrics": []}',
+  `{"metrics": [${HIPS}, null]}`,
+  `{"metrics": [${HIPS}, {"label": {}, "value": 18, "proRange": [15, 25]}]}`,
+  `{"metrics": [${HIPS}, {"label": "Knee flex", "value": null, "proRange": [15, 25]}]}`,
+  `{"metrics": [${HIPS}, {"label": "Knee flex", "value": 1e400, "proRange": [15, 25]}]}`, // Infinity
+  `{"metrics": [${HIPS}, {"label": "Knee flex", "value": 18, "proRange": null}]}`,
+  `{"metrics": [${HIPS}, {"label": "Knee flex", "value": 18, "proRange": [15]}]}`,
+  `{"metrics": [${HIPS}, {"label": "Knee flex", "value": 18, "proRange": [15, "25"]}]}`,
+])('a broken report shows an error instead of crashing: %s', async (body) => {
+  fetchMock.mockResolvedValueOnce(new Response(body))
+  choose()
+  await upload()
+  await waitFor(() => expect(errorText()).toMatch(/couldn't read/))
+  expect(screen.queryByText('Hip hinge')).toBeNull()
+  expect(button('Try again')).toBeTruthy()
+})
 
 test('a connection dropped during the upload uploads again', async () => {
   choose()

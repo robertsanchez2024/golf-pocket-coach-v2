@@ -96,10 +96,10 @@ function isMetric(data: unknown): data is SwingMetric {
   const range: unknown = metric?.proRange
   return (
     typeof metric?.label === 'string' &&
-    typeof metric.value === 'number' &&
+    Number.isFinite(metric.value) &&
     Array.isArray(range) &&
     range.length === 2 &&
-    range.every((limit) => typeof limit === 'number')
+    range.every(Number.isFinite)
   )
 }
 
