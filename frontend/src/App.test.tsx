@@ -20,7 +20,7 @@ const REPORT: AnalysisReport = {
     facing: 'right',
     near: {
       shoulder: [320, 400],
-      elbow: [330, 480],
+      elbow: [350, 480], // bent, so it's not on the line from shoulder to wrist
       wrist: [340, 560],
       hip: [250, 540],
       knee: [280, 680],
@@ -338,6 +338,12 @@ test('the steps turn into the results, hidden from screen readers, and then go a
   expect(steps()).toBe(before.steps)
   expect(skeletons()).toHaveLength(4)
   skeletons().forEach((skeleton, i) => expect(skeleton).toBe(before.skeletons[i]))
+  // There are three angles, so the whole fourth card fades away. With reduced motion, it's just gone.
+  const leaving = skeletons().map((skeleton) => skeleton.parentElement!.className.includes('leave'))
+  expect(leaving).toEqual([false, false, false, true])
+  const placeholder = skeletons()[3].parentElement!
+  expect(placeholder.classList.contains('motion-reduce:hidden')).toBe(true)
+  expect(button('Show all').classList.contains('col-span-2')).toBe(true) // never next to an angle
   expect(isDone(READING)).toBe(true)
   // The results are already there for a screen reader, and nothing that's leaving is.
   expect(steps()!.getAttribute('aria-hidden')).toBe('true')
@@ -355,6 +361,7 @@ test('the steps turn into the results, hidden from screen readers, and then go a
   finishAnimations()
   expect(steps()).toBeNull()
   expect(skeletons()).toHaveLength(0)
+  expect(placeholder.isConnected).toBe(false)
   expect(screen.queryByText('Working on your video')).toBeNull()
   expect(screen.getByText('32.9°')).toBeTruthy()
   expect(document.activeElement).toBe(title())
@@ -526,22 +533,23 @@ test('the whole video waits greyed out above the skeletons until the setup cover
 const mirror = (point: Point | null) => point && [PICTURE.width - point[0], point[1]]
 const mirrorSide = (side: Pose['near'] | Pose['far']) =>
   Object.fromEntries(Object.entries(side).map(([joint, point]) => [joint, mirror(point)]))
+const mirrorPose = ({ near, far }: Pose) =>
+  ({ facing: 'left', near: mirrorSide(near), far: mirrorSide(far) }) as Pose
+const HANDS_CLOSE: Pose = { ...POSE, near: { ...POSE.near, wrist: [305, 560] } }
 
 test.each([
-  ['right', POSE, ['1', '1', '0']],
-  [
-    'left',
-    { facing: 'left', near: mirrorSide(POSE.near), far: mirrorSide(POSE.far) },
-    ['0', '0', '1'],
-  ],
-])('the lines join the measured joints of a golfer facing %s', async (_, pose, sweeps) => {
+  ['facing right', POSE, ['1', '1', '0']],
+  ['facing left', mirrorPose(POSE), ['0', '0', '1']],
+  ['facing right with the hands close', HANDS_CLOSE, ['1', '1', '1']],
+  ['facing left with the hands close', mirrorPose(HANDS_CLOSE), ['0', '0', '0']],
+])('the lines join the measured joints of a golfer %s', async (_, pose, sweeps) => {
   fetchMock.mockResolvedValueOnce(json(200, { ...REPORT, pose }))
   choose()
   await upload()
   await screen.findByText('32.9°')
 
-  const { place } = closeUp(PICTURE, pose as Pose)
-  const { near, far } = pose as Pose
+  const { place } = closeUp(PICTURE, pose)
+  const { near, far } = pose
   const dots = (zone: string) =>
     [...screen.getByTestId(`${zone}-lines`).querySelectorAll('circle')].map((dot) =>
       ['cx', 'cy'].map((name) => Number(dot.getAttribute(name))),
@@ -556,6 +564,15 @@ test.each([
   // Each arc must open from 0 degrees toward the body. Clockwise is 1.
   const arcs = [...document.querySelectorAll('path[d*=A]')].map((arc) => arc.getAttribute('d')!)
   expect(arcs.map((d) => /A\S+ \S+ 0 0 (\d)/.exec(d)![1])).toEqual(sweeps)
+
+  // The arm's arc goes from straight below the shoulder to the line to the wrist.
+  const [startX, startY, , , , , , endX, endY] = arcs[2].match(/-?[\d.]+/g)!.map(Number)
+  const [shoulder, wrist] = [near.shoulder, near.wrist!].map(place)
+  expect(startX).toBeCloseTo(shoulder[0])
+  expect(startY).toBeGreaterThan(shoulder[1])
+  const slope = (x: number, y: number) => (x - shoulder[0]) / (y - shoulder[1])
+  expect(endY).toBeGreaterThan(shoulder[1])
+  expect(slope(endX, endY)).toBeCloseTo(slope(...wrist))
 })
 
 test('a connection dropped during the upload uploads again', async () => {

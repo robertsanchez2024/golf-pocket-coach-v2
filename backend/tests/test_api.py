@@ -359,6 +359,11 @@ def test_angles_do_not_depend_on_the_shape_of_the_video(client, make_video, golf
     assert values(analyze(client, make_video(size=size))) == {"hips": 40, "knees": 20, "arms": 10}
 
 
+def test_arms_hanging_straight_down_are_zero_and_not_missing(client, make_video, golfer):
+    golfer(hinge=0, hang=0)
+    assert values(analyze(client, make_video()))["arms"] == 0
+
+
 def test_a_left_handed_golfer_gets_the_same_angles(client, make_video, golfer):
     golfer(hinge=-30, flex=20, hang=-10)
     assert values(analyze(client, make_video())) == {"hips": 30, "knees": 20, "arms": -10}
