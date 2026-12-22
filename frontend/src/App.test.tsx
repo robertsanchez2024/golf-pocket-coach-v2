@@ -83,11 +83,14 @@ const skeletons = () => screen.queryAllByTestId('skeleton')
 const steps = () => screen.queryByTestId('steps')
 
 /**
- * jsdom runs no animations, so this ends the last one of the change to the results. It has no
- * AnimationEvent either, which makes React listen for the old name.
+ * jsdom runs no animations, so this ends one by hand. It has no AnimationEvent either, which makes
+ * React listen for the old name.
  */
-const finishAnimations = () =>
-  fireEvent(input().closest('[class*=appear]')!, new Event('webkitAnimationEnd', { bubbles: true }))
+const endAnimation = (element: Element) =>
+  fireEvent(element, new Event('webkitAnimationEnd', { bubbles: true }))
+
+/** Ends the last animation of the change to the results. */
+const finishAnimations = () => endAnimation(input().closest('[class*=appear]')!)
 
 /** Tailwind isn't loaded in these tests, so this goes by the class that hides the preview. */
 const previewShows = () => preview() !== null && preview()!.closest('.invisible') === null
@@ -310,7 +313,8 @@ test('the steps turn into the results, hidden from screen readers, and then go a
 
   // Still the same elements, or there would be nothing to animate.
   expect(steps()).toBe(before.steps)
-  expect(skeletons()).toEqual(before.skeletons)
+  expect(skeletons()).toHaveLength(2)
+  skeletons().forEach((skeleton, i) => expect(skeleton).toBe(before.skeletons[i]))
   expect(isDone(READING)).toBe(true)
   // The results are already there for a screen reader, and nothing that's leaving is.
   expect(steps()!.getAttribute('aria-hidden')).toBe('true')
@@ -322,6 +326,8 @@ test('the steps turn into the results, hidden from screen readers, and then go a
   ])
   expect(document.activeElement).toBe(title())
 
+  endAnimation(input()) // an animation inside the button is not the last one
+  expect(steps()).toBe(before.steps)
   finishAnimations()
   expect(steps()).toBeNull()
   expect(skeletons()).toHaveLength(0)

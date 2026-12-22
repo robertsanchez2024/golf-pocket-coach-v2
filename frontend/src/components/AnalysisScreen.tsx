@@ -114,7 +114,10 @@ function AnalysisScreen({ file, uploaded, percent, report, onChoose }: AnalysisS
       {report && (
         <div
           className="mt-6 animate-[appear_300ms_ease-out_1250ms_both] motion-reduce:animate-none"
-          onAnimationEnd={() => setSettled(true)}
+          onAnimationEnd={(e) => {
+            // Animations inside the button would end up here too.
+            if (e.target === e.currentTarget) setSettled(true)
+          }}
         >
           <VideoPicker label="Choose another video" primary onChoose={onChoose} />
         </div>
