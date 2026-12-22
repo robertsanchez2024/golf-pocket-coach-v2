@@ -46,7 +46,7 @@ function ChosenVideo({ id, file }: ChosenVideoProps) {
         // Keeps its space but stays hidden until there's a picture, because a browser may read the
         // details of a video and never draw it.
         <div
-          className={`relative mt-4 min-h-24 flex-1 overflow-hidden rounded-2xl bg-surface ${current?.picture === 'shown' ? '' : 'invisible'}`}
+          className={`relative mt-4 min-h-24 flex-1 ${current?.picture === 'shown' ? '' : 'invisible'}`}
         >
           <video
             ref={video}
@@ -57,7 +57,7 @@ function ChosenVideo({ id, file }: ChosenVideoProps) {
             onLoadedMetadata={handleEvent}
             onLoadedData={handleEvent}
             onError={handleEvent}
-            className="absolute inset-0 size-full object-contain"
+            className="absolute inset-0 m-auto max-h-full max-w-full rounded-2xl"
           />
         </div>
       )}
