@@ -8,6 +8,7 @@ import numpy as np
 
 from body import follow_body, no_golfer
 from errors import VideoError
+from picture import scale_to_fit, shrink
 from swing import find_setup
 
 logger = logging.getLogger(__name__)
@@ -115,11 +116,11 @@ def sample_frames(cap: cv2.VideoCapture) -> Iterator[tuple[int, np.ndarray]]:
             ret, frame = cap.retrieve()
             if not ret:
                 break
-            scale = min(1, LOOK_SIZE / max(frame.shape[:2]))
+            scale = scale_to_fit(frame, LOOK_SIZE)
             if min(frame.shape[:2]) * scale < MIN_LOOK_SIDE:
                 # Shrinking a very thin video would leave no pixels at all.
                 raise unreadable_video()
-            yield frame_idx, cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+            yield frame_idx, shrink(frame, scale)
 
         frame_idx += 1
 

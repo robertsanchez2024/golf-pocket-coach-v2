@@ -61,7 +61,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the coding standards and the checks e
 | Request | Send | Get back |
 |---|---|---|
 | `POST /api/upload` | A form with the video as `file` (MP4 or MOV, up to 100 MB, 4K and 3,600 frames) | `201` and `{"videoId": "..."}` |
-| `POST /api/analyze` | `{"videoId": "..."}` | `200` and `{"metrics": [...]}` |
+| `POST /api/analyze` | `{"videoId": "..."}` | `200` and `{"metrics": [...], "picture": {...}, "pose": {...}}` |
+
+`picture` is the setup as a JPEG in a data URL, at most 1080 pixels on its longest side. `pose` has the joints in pixels of that picture, for the `near` side of the body (facing the camera) and the `far` side. A joint is `null` if it's hidden or out of the picture. [Why the picture is in the report](docs/adr/0004-send-the-setup-picture-in-the-report.md). [`types.ts`](frontend/src/types.ts) has the full shape.
 
 Film from the golfer's trail side (the right side for a right-handed golfer), with the camera pointing at the target and the whole body in the picture. Film the whole swing, from a few seconds before it until the finish. If there are several swings, the last one counts. The API returns `no_setup` if it can't find a full swing, `no_golfer` if a joint it needs is hidden or out of frame, and `wrong_view` if the golfer was filmed from the front or back. [How angles are measured](docs/adr/0001-measure-angles-in-2d-pixels.md) and [how the setup is found](docs/adr/0002-find-the-setup-from-the-last-swing.md) explain the methods and their limits.
 
