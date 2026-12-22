@@ -172,16 +172,20 @@ def golfer(monkeypatch):
     The other settings are for the body measured at setup.
 
     The body bends forward by hinge degrees, with knees bent by flex degrees. The right side faces the camera.
+    The arms reach hang degrees toward the ball.
     moved and visibility change single joints, for example moved={"Right Ankle": (0, 0.8)}. Positions are measured
     from the middle of the picture, as a share of its shorter side.
     """
 
-    def place(hinge=40, flex=20, far_flex=None, moved=None, visibility=None, swings=True):
+    def place(hinge=40, flex=20, hang=5, far_flex=None, moved=None, visibility=None, swings=True):
         lean = math.radians(hinge)
+        reach = math.radians(hang if hinge >= 0 else -hang)
         points = {}
         for side, bend in (("Left", flex if far_flex is None else far_flex), ("Right", flex)):
             bend = math.radians(bend)
             points[f"{side} Shoulder"] = (0.3 * math.sin(lean), -0.3 * math.cos(lean))
+            shoulder_x, shoulder_y = points[f"{side} Shoulder"]
+            points[f"{side} Wrist"] = (shoulder_x + 0.25 * math.sin(reach), shoulder_y + 0.25 * math.cos(reach))
             points[f"{side} Hip"] = (0, 0)
             points[f"{side} Knee"] = (0, 0.2)
             points[f"{side} Ankle"] = (-0.2 * math.sin(bend), 0.2 + 0.2 * math.cos(bend))
@@ -237,7 +241,7 @@ def values(res) -> dict:
 
 @pytest.mark.parametrize("name", ["swing.mp4", "IMG_1.MOV"])
 def test_report_matches_what_the_frontend_expects(client, make_video, golfer, name):
-    golfer(hinge=30, flex=20)
+    golfer(hinge=30, flex=20, hang=8)
     res = analyze(client, make_video(), name)
 
     assert res.status_code == 200
@@ -251,6 +255,7 @@ def test_report_matches_what_the_frontend_expects(client, make_video, golfer, na
         "metrics": [
             {"zone": "hips", "label": "Hip hinge", "value": 30, "status": "good", "proRange": [24, 37]},
             {"zone": "knees", "label": "Knee flex", "value": 20, "status": "good", "proRange": [12, 36]},
+            {"zone": "arms", "label": "Arm hang", "value": 8, "status": "good", "proRange": [0, 15]},
         ]
     }
 
@@ -325,10 +330,12 @@ def test_the_picture_of_a_phone_video_is_upright(client, make_video, golfer, tur
     assert picture[-20:].mean() < 50
 
 
-def test_joints_we_do_not_measure_can_be_missing(client, make_video, golfer):
+def test_joints_we_do_not_need_can_be_missing(client, make_video, golfer):
     golfer(visibility={"Left Elbow": 0.1, "Right Wrist": 0.1}, moved={"Left Ankle": (0, 0.8)})
-    pose = analyze(client, make_video()).json["pose"]
+    res = analyze(client, make_video())
+    pose = res.json["pose"]
 
+    assert values(res).keys() == {"hips", "knees"}  # no arm hang without the near wrist
     assert {joint for joint, point in pose["near"].items() if point is None} == {"wrist"}
     # The fixture hides the far knee, like a real side view does.
     assert {joint for joint, point in pose["far"].items() if point is None} == {"elbow", "knee", "ankle"}
@@ -348,8 +355,13 @@ def test_the_golfer_faces_the_way_they_lean(client, make_video, golfer, hinge, f
 
 @pytest.mark.parametrize("size", [PORTRAIT, LANDSCAPE, SQUARE])
 def test_angles_do_not_depend_on_the_shape_of_the_video(client, make_video, golfer, size):
-    golfer(hinge=40, flex=20)
-    assert values(analyze(client, make_video(size=size))) == {"hips": 40, "knees": 20}
+    golfer(hinge=40, flex=20, hang=10)
+    assert values(analyze(client, make_video(size=size))) == {"hips": 40, "knees": 20, "arms": 10}
+
+
+def test_a_left_handed_golfer_gets_the_same_angles(client, make_video, golfer):
+    golfer(hinge=-30, flex=20, hang=-10)
+    assert values(analyze(client, make_video())) == {"hips": 30, "knees": 20, "arms": -10}
 
 
 @pytest.mark.parametrize("turn", [90, 270])

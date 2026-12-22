@@ -1,6 +1,7 @@
 // These match the JSON from POST /api/analyze (backend/analysis.py).
 export interface SwingMetric {
-  zone: 'hips' | 'knees'
+  /** There's only an 'arms' metric when the near wrist can be seen. */
+  zone: 'hips' | 'knees' | 'arms'
   label: string
   value: number
   status: 'good' | 'low' | 'high'

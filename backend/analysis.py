@@ -1,6 +1,6 @@
 import numpy as np
 
-from angles import hip_hinge, knee_flex
+from angles import arm_hang, hip_hinge, knee_flex
 from body import Body, find_body
 from errors import VideoError
 from picture import scale_to_fit, shrink, to_data_url
@@ -10,6 +10,9 @@ from setup_frame import find_setup_frame
 # Provisional: it shows what's typical in those clips, not what's correct.
 HIP_HINGE_RANGE = (24, 37)
 KNEE_FLEX_RANGE = (12, 36)
+
+# From coaching cues, then checked against the same 78 clips (docs/adr/0005). Provisional too.
+ARM_HANG_RANGE = (0, 15)
 
 # Longest side of the picture in the report, in pixels. Sharp on a phone, and under 200 KB on our clips.
 PICTURE_SIZE = 1080
@@ -29,15 +32,20 @@ def analyze_video(video_path: str) -> dict:
             "(left side if you're left-handed), pointing at the target.",
         )
 
+    metrics = [
+        metric("hips", "Hip hinge", hip_hinge(body), HIP_HINGE_RANGE),
+        metric("knees", "Knee flex", knee_flex(body), KNEE_FLEX_RANGE),
+    ]
+    arms = arm_hang(body)
+    if arms is not None:
+        metrics.append(metric("arms", "Arm hang", arms, ARM_HANG_RANGE))
+
     picture = shrink(frame, scale_to_fit(frame, PICTURE_SIZE))
     height, width = picture.shape[:2]
     # Both sides were rounded to whole pixels, so their real scales can differ a little from each other.
     scale = np.array([width / frame.shape[1], height / frame.shape[0]])
     return {
-        "metrics": [
-            metric("hips", "Hip hinge", hip_hinge(body), HIP_HINGE_RANGE),
-            metric("knees", "Knee flex", knee_flex(body), KNEE_FLEX_RANGE),
-        ],
+        "metrics": metrics,
         "picture": {"src": to_data_url(picture), "width": width, "height": height},
         "pose": pose(body, scale),
     }

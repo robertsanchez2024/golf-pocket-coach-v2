@@ -116,7 +116,7 @@ function AnalysisScreen({ file, uploaded, percent, report, onChoose }: AnalysisS
           {!settled && <WaitingPicture file={file} />}
           {report && (
             <div className="relative animate-[appear_450ms_ease-in-out_700ms_both] motion-reduce:animate-none">
-              <MeasuredPicture picture={report.picture} pose={report.pose} shown={shown} />
+              <MeasuredPicture {...report} shown={shown} />
             </div>
           )}
         </div>

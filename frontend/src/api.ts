@@ -93,7 +93,9 @@ function isReport(data: unknown): data is AnalysisReport {
     metrics.length > 0 &&
     metrics.every(isMetric) &&
     isPicture(report?.picture) &&
-    isPose(report?.pose)
+    isPose(report?.pose) &&
+    // The arm's line ends at the wrist.
+    (isPoint(report.pose.near.wrist) || !metrics.some(({ zone }) => zone === 'arms'))
   )
 }
 
@@ -103,7 +105,7 @@ function isMetric(data: unknown): data is SwingMetric {
   const metric = data as Partial<SwingMetric> | null
   const range: unknown = metric?.proRange
   return (
-    (metric?.zone === 'hips' || metric?.zone === 'knees') &&
+    (metric?.zone === 'hips' || metric?.zone === 'knees' || metric?.zone === 'arms') &&
     typeof metric.label === 'string' &&
     Number.isFinite(metric.value) &&
     Array.isArray(range) &&

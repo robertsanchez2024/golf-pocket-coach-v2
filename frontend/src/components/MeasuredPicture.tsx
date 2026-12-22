@@ -1,28 +1,30 @@
 import type { ReactNode } from 'react'
 import { closeUp, FRAME, middle } from '../closeUp'
-import type { Point, Pose, SetupPicture, SwingMetric } from '../types'
+import type { AnalysisReport, Point, SwingMetric } from '../types'
 
 /** Which measured lines are on the picture. */
 export type ShownLines = SwingMetric['zone'] | 'all'
 
-const UP: Point = [0, -1] // y grows downward in a picture
+// y grows downward in a picture.
+const UP: Point = [0, -1]
+const DOWN: Point = [0, 1]
 const DRAW = 'animate-[draw_700ms_ease-out_1200ms_both] motion-reduce:animate-none'
 const APPEAR = 'animate-[appear_300ms_ease-out_1800ms_both] motion-reduce:animate-none'
 
-interface MeasuredPictureProps {
-  picture: SetupPicture
-  pose: Pose
+interface MeasuredPictureProps extends AnalysisReport {
   shown: ShownLines
 }
 
 /** A close-up of the golfer at setup, with the lines the angles were measured between. */
-function MeasuredPicture({ picture, pose, shown }: MeasuredPictureProps) {
+function MeasuredPicture({ metrics, picture, pose, shown }: MeasuredPictureProps) {
   const { image, place } = closeUp(picture, pose)
   const { near, far } = pose
-  // The same points as hip_hinge and knee_flex in backend/angles.py.
+  // The same points as in backend/angles.py.
   const midHip = place(middle(near.hip, far.hip))
   const midShoulder = place(middle(near.shoulder, far.shoulder))
   const [hip, knee, ankle] = [near.hip, near.knee, near.ankle].map(place)
+  const shoulder = place(near.shoulder)
+  const wrist = metrics.some(({ zone }) => zone === 'arms') && near.wrist && place(near.wrist)
 
   return (
     <svg
@@ -46,6 +48,12 @@ function MeasuredPicture({ picture, pose, shown }: MeasuredPictureProps) {
         />
         <Bones joints={[hip, knee, ankle]} />
       </Lines>
+      {wrist && (
+        <Lines zone="arms" shown={shown}>
+          <Angle corner={shoulder} from={DOWN} to={minus(wrist, shoulder)} dash={100} radius={70} />
+          <Bones joints={[shoulder, wrist]} />
+        </Lines>
+      )}
     </svg>
   )
 }
