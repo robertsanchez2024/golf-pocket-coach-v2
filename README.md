@@ -2,7 +2,7 @@
 
 AI-powered golf swing analysis — full-stack rebuild with React + TypeScript + Flask + PostgreSQL.
 
-Under active development. You can upload a swing video and see your hip hinge and knee flex at setup, next to provisional pro ranges.
+Under active development. You can upload a swing video and see your hip hinge and knee flex at setup, next to provisional pro ranges. A picture of your setup shows the lines each angle was measured between.
 
 ## Tech Stack
 - **Frontend:** React, TypeScript, Tailwind CSS

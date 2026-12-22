@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { AnalysisReport } from '../types'
 import { describeSent } from '../video'
+import MeasuredPicture, { type ShownLines } from './MeasuredPicture'
 import MetricCards from './MetricCards'
 import ScreenTitle from './ScreenTitle'
 import StepTick, { type StepState } from './StepTick'
@@ -14,7 +15,7 @@ interface AnalysisScreenProps {
   uploaded: boolean
   /** How much of the video has been sent, from 0 to 100, not rounded. */
   percent: number
-  /** The angles, once they're measured. */
+  /** The angles and the picture, once they're measured. */
   report: AnalysisReport | null
   onChoose: (file: File) => void
 }
@@ -25,13 +26,15 @@ interface AnalysisScreenProps {
  * It's one screen, so the steps can turn into the results instead of being swapped for them. The
  * results are on the page right away, and only their looks catch up:
  *    0 ms  the last step gets its check
- *  700 ms  the steps fold away, which moves the cards up, and the title changes
+ *  700 ms  the steps fold away while the picture unfolds in their place, and the title changes
  * 1000 ms  the angles fade in over the skeletons (the delays are in MetricCards)
+ * 1200 ms  the lines are drawn on the picture (the delays are in MeasuredPicture)
  * 1250 ms  the button fades in, and then everything that left is removed
  * With reduced motion, it all changes at once.
  */
 function AnalysisScreen({ file, uploaded, percent, report, onChoose }: AnalysisScreenProps) {
   const [settled, setSettled] = useState(false)
+  const [shown, setShown] = useState<ShownLines>('hips')
   // Rounded down, so it can't say 100% while part of the video is still being sent.
   const wholePercent = Math.floor(percent)
   let reading: StepState = uploaded ? 'active' : 'pending'
@@ -106,9 +109,23 @@ function AnalysisScreen({ file, uploaded, percent, report, onChoose }: AnalysisS
           </div>
         </div>
       )}
+      {report && (
+        <div className="-mb-2 grid animate-[unfold_450ms_ease-in-out_700ms_both] grid-rows-[1fr] motion-reduce:animate-none">
+          <div className="overflow-hidden">
+            <div className="mt-4">
+              <MeasuredPicture picture={report.picture} pose={report.pose} shown={shown} />
+            </div>
+          </div>
+        </div>
+      )}
       {uploaded && (
         <div className="mt-4">
-          <MetricCards metrics={report?.metrics} skeletons={!settled} />
+          <MetricCards
+            metrics={report?.metrics}
+            skeletons={!settled}
+            shown={shown}
+            onShow={setShown}
+          />
         </div>
       )}
       {report && (

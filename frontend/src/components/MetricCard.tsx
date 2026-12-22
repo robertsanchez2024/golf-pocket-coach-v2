@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { SwingMetric } from '../types'
 
 // Never visible. It only gives the grey bars the size of real text, so they wrap like it too.
@@ -11,15 +12,18 @@ interface MetricCardProps {
   skeleton: boolean
   /** How long the fade waits, in milliseconds. */
   delay: number
+  /** Whether its lines are the ones on the picture. */
+  selected: boolean
+  onSelect: (zone: SwingMetric['zone']) => void
 }
 
 /** One angle, or a grey skeleton of the card while there's no metric yet. */
-function MetricCard({ metric, skeleton, delay }: MetricCardProps) {
+function MetricCard({ metric, skeleton, delay, selected, onSelect }: MetricCardProps) {
   const animationDelay = `${delay}ms`
 
   return (
     // Both layers share one grid cell, so they're on top of each other.
-    <div className="grid rounded-2xl bg-surface p-4 *:[grid-area:1/1]">
+    <div className="relative grid rounded-2xl bg-surface p-4 *:[grid-area:1/1]">
       {skeleton && (
         <div
           aria-hidden="true"
@@ -38,7 +42,21 @@ function MetricCard({ metric, skeleton, delay }: MetricCardProps) {
           className="animate-[appear_350ms_ease-out_both] motion-reduce:animate-none"
           style={{ animationDelay }}
         >
-          <CardText {...metric} />
+          <CardText
+            {...metric}
+            label={
+              // Only the name is inside the button, so the card keeps its heading. The after: layer
+              // covers the card, so all of it can be tapped.
+              <button
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onSelect(metric.zone)}
+                className="cursor-pointer outline-none after:absolute after:inset-0 after:rounded-2xl after:border-2 after:border-transparent focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ink aria-pressed:after:border-ink"
+              >
+                {metric.label}
+              </button>
+            }
+          />
         </div>
       )}
     </div>
@@ -46,7 +64,7 @@ function MetricCard({ metric, skeleton, delay }: MetricCardProps) {
 }
 
 interface CardTextProps {
-  label: string
+  label: ReactNode
   value: number
   proRange: number[]
   className?: string

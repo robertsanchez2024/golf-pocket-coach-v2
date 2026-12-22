@@ -27,12 +27,27 @@
     opacity: 0;
   }
 }
+@keyframes unfold {
+  from {
+    grid-template-rows: 0fr;
+    margin-bottom: 0;
+    opacity: 0;
+  }
+}
 @keyframes fold {
   60% {
     opacity: 0;
   }
   to {
     grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+/* Draws a line from its start to its end. It needs pathLength and stroke-dasharray to be 1. */
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
     opacity: 0;
   }
 }
