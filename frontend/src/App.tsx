@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { analyzeVideo, RequestError, uploadVideo } from './api'
-import ProgressScreen from './components/ProgressScreen'
+import ProgressScreen, { WAIT_HINT } from './components/ProgressScreen'
 import ResultsScreen from './components/ResultsScreen'
 import UploadScreen from './components/UploadScreen'
 import type { AnalysisReport } from './types'
@@ -61,7 +61,7 @@ function App() {
   let status = ''
   let screen = (
     <UploadScreen
-      fileName={file?.name}
+      file={file}
       error={error}
       sendLabel={sendLabel}
       onChoose={chooseFile}
@@ -69,7 +69,7 @@ function App() {
     />
   )
   if (phase === 'uploading' || phase === 'analyzing') {
-    status = phase === 'uploading' ? 'Uploading your video' : 'Reading your setup'
+    status = phase === 'uploading' ? 'Uploading your video' : `Reading your setup. ${WAIT_HINT}`
     screen = <ProgressScreen uploaded={phase === 'analyzing'} percent={percent} />
   } else if (report) {
     status = 'Done. Your angles are ready.'

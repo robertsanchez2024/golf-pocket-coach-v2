@@ -10,7 +10,6 @@ function StepTick({ state }: { state: StepState }) {
     <svg
       viewBox="0 0 24 24"
       aria-hidden="true"
-      data-state={state}
       className="size-6 shrink-0 fill-none stroke-2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -29,19 +28,23 @@ function StepTick({ state }: { state: StepState }) {
           />
         </g>
       )}
-      <circle
-        cx="12"
-        cy="12"
-        r="10"
-        className={`origin-center fill-good delay-200 ${moves} ${done ? '' : 'scale-50 opacity-0'}`}
-      />
-      <path
-        d="m7.5 12.4 3 3 6-6.4"
-        pathLength="100"
-        strokeDasharray="100"
-        strokeDashoffset={done ? 0 : 100}
-        className={`stroke-white delay-400 ${moves} ${done ? '' : 'opacity-0'}`}
-      />
+      {/* The starting: styles animate these when they appear. */}
+      {done && (
+        <g data-testid="check">
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+            className={`origin-center fill-good delay-200 starting:scale-50 starting:opacity-0 ${moves}`}
+          />
+          <path
+            d="m7.5 12.4 3 3 6-6.4"
+            pathLength="100"
+            strokeDasharray="100"
+            className={`stroke-white delay-400 [stroke-dashoffset:0] starting:opacity-0 starting:[stroke-dashoffset:100] ${moves}`}
+          />
+        </g>
+      )}
     </svg>
   )
 }

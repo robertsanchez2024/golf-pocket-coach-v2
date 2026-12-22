@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import ScreenTitle from './ScreenTitle'
 import StepTick, { type StepState } from './StepTick'
 
+export const WAIT_HINT = 'Often about 10 seconds. Longer videos take longer.'
+
 interface ProgressScreenProps {
   uploaded: boolean
   /** How much of the video has been sent, from 0 to 100. */
@@ -32,9 +34,7 @@ function ProgressScreen({ uploaded, percent }: ProgressScreenProps) {
         </Step>
         {/* The server can't say how far along it is, so this step has no percentage. */}
         <Step state={uploaded ? 'active' : 'pending'} label="Reading your setup">
-          <p className="mt-0.5 text-sm text-ink-3">
-            Often about 10 seconds. Longer videos take longer.
-          </p>
+          <p className="mt-0.5 text-sm text-ink-3">{WAIT_HINT}</p>
         </Step>
       </ol>
     </>

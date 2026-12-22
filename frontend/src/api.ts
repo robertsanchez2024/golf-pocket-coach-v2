@@ -29,7 +29,8 @@ export function uploadVideo(file: File, onProgress: (percent: number) => void): 
     // fetch has no simple way to report upload progress.
     const xhr = new XMLHttpRequest()
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100))
+      // Rounded down, so it can't say 100% while part of the video is still being sent.
+      if (e.lengthComputable) onProgress(Math.floor((e.loaded / e.total) * 100))
     }
     xhr.onerror = () => reject(connectionLost())
     xhr.onload = () => {

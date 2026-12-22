@@ -5,7 +5,7 @@ import ScreenTitle from './ScreenTitle'
 import VideoPicker from './VideoPicker'
 
 interface UploadScreenProps {
-  fileName?: string
+  file: File | null
   error: string | null
   /** What the send button says, or null when there's no video to send. */
   sendLabel: string | null
@@ -13,16 +13,16 @@ interface UploadScreenProps {
   onSend: () => void
 }
 
-function UploadScreen({ fileName, error, sendLabel, onChoose, onSend }: UploadScreenProps) {
+function UploadScreen({ file, error, sendLabel, onChoose, onSend }: UploadScreenProps) {
   const sendButton = useRef<HTMLButtonElement>(null)
   const picker = useRef<HTMLInputElement>(null)
 
   // Focus goes to the next step after a choice or a failure, because the button that had it may be
-  // gone. On the first visit there's nothing to act on yet.
+  // gone or come after the next step. On the first visit there's nothing to act on yet.
   useEffect(() => {
     if (sendLabel) sendButton.current?.focus()
     else if (error) picker.current?.focus()
-  }, [sendLabel, error])
+  }, [file, sendLabel, error])
 
   return (
     <>
@@ -42,8 +42,9 @@ function UploadScreen({ fileName, error, sendLabel, onChoose, onSend }: UploadSc
       </ul>
 
       {/* Stays at the bottom of the window, so the error and the next step are visible on any phone
-          without scrolling past the tips. The fade shows that there's more to scroll to. */}
-      <div className="sticky bottom-0 mt-2 bg-screen pt-3 pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-8 before:bg-linear-to-t before:from-screen before:to-transparent">
+          without scrolling past the tips. The fade shows that there's more to scroll to,
+          and the margin above is as tall as the fade so it never covers the last tip. */}
+      <div className="sticky bottom-0 mt-8 bg-screen pt-3 pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-8 before:bg-linear-to-t before:from-screen before:to-transparent">
         {/* Stays on the page while empty, or screen readers can miss its first message. */}
         <div id="upload-error" role="alert">
           {error && (
@@ -62,7 +63,7 @@ function UploadScreen({ fileName, error, sendLabel, onChoose, onSend }: UploadSc
         </div>
 
         <p id="chosen-video" className="text-center text-sm wrap-anywhere text-ink-3">
-          {fileName ?? `MP4 or MOV, up to ${MAX_VIDEO_MB} MB`}
+          {file?.name ?? `MP4 or MOV, up to ${MAX_VIDEO_MB} MB`}
         </p>
         <div className="mt-2 space-y-1">
           {sendLabel && (
@@ -78,7 +79,7 @@ function UploadScreen({ fileName, error, sendLabel, onChoose, onSend }: UploadSc
           )}
           <VideoPicker
             ref={picker}
-            label={fileName ? 'Choose another video' : 'Choose a video'}
+            label={file ? 'Choose another video' : 'Choose a video'}
             primary={!sendLabel}
             describedBy="upload-error chosen-video filming-tips"
             onChoose={onChoose}

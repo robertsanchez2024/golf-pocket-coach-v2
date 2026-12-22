@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
 import type { AnalysisReport } from './types'
@@ -66,7 +66,7 @@ const step = (label: RegExp) => screen.getByText(label, { selector: 'li p' }).cl
 /** Whether a step is done. The green check and the words for screen readers must agree. */
 function isDone(label: RegExp) {
   const said = /, done/.test(step(label).textContent)
-  expect(step(label).querySelector('[data-state="done"]') !== null).toBe(said)
+  expect(within(step(label)).queryByTestId('check') !== null).toBe(said)
   return said
 }
 
@@ -136,6 +136,26 @@ test('a bad choice replaces the good one before it', () => {
   choose('notes.txt')
   expect(screen.queryByText('swing.mp4')).toBeNull()
   expect(canUpload()).toBe(false)
+})
+
+test('choosing a different video before uploading moves focus back to Upload', () => {
+  choose('first.mp4')
+  input().focus()
+  choose('second.mp4')
+  expect(document.activeElement).toBe(button('Upload video'))
+})
+
+test('the progress never says 100% while part of the video is still being sent', () => {
+  choose()
+  fireEvent.click(button('Upload video'))
+  const sent = (loaded: number) =>
+    act(() => FakeXhr.sent[0].upload.onprogress!({ lengthComputable: true, loaded, total: 1000 }))
+  sent(999)
+  expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('99')
+  sent(1000)
+  expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100')
+  expect(isDone(UPLOADING)).toBe(false)
+  expect(isDone(READING)).toBe(false)
 })
 
 test('a double tap uploads once', () => {
@@ -218,7 +238,7 @@ test('shows upload progress, then reading, then the angles without a verdict', a
   expect(step(UPLOADING).getAttribute('aria-current')).toBe('step')
 
   await act(async () => xhr.answer(201, '{"videoId": "abc"}'))
-  expect(screen.getByRole('status').textContent).toBe('Reading your setup')
+  expect(screen.getByRole('status').textContent).toMatch(/^Reading your setup.*about 10 seconds/)
   expect(isDone(UPLOADING)).toBe(true)
   expect(isDone(READING)).toBe(false)
   expect(step(READING).getAttribute('aria-current')).toBe('step')
