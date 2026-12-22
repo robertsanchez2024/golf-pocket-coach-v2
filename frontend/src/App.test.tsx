@@ -81,14 +81,18 @@ function isDone(label: RegExp) {
 const preview = () => screen.queryByLabelText<HTMLVideoElement>('Preview of your video')
 const skeletons = () => screen.queryByTestId('skeletons')
 
-/** Has the browser read the start of the video. */
-function loadPreview({ videoWidth = 1080, duration = 8.2 } = {}) {
+/** Tailwind isn't loaded in these tests, so this goes by the class that hides the preview. */
+const previewShows = () => preview() !== null && preview()!.closest('.invisible') === null
+
+/** Has the browser read the details of the video, and then its first picture. */
+function loadPreview({ videoWidth = 1080, duration = 8.2, picture = true } = {}) {
   const video = preview()!
   Object.defineProperties(video, {
     videoWidth: { value: videoWidth, configurable: true },
     duration: { value: duration, configurable: true },
   })
   fireEvent.loadedMetadata(video)
+  if (picture) fireEvent.loadedData(video)
 }
 
 const errorText = () => screen.getByRole('alert').textContent
@@ -103,6 +107,7 @@ function choose(name = 'swing.mp4', size = 1000) {
   const file = new File(['x'], name)
   Object.defineProperty(file, 'size', { value: size })
   fireEvent.change(input(), { target: { files: [file] } })
+  return file
 }
 
 /** Presses the button and has the upload succeed. */
@@ -265,6 +270,7 @@ test('shows upload progress, then reading, then the angles without a verdict', a
   expect(isDone(READING)).toBe(false)
   expect(step(READING).getAttribute('aria-current')).toBe('step')
   expect(skeletons()!.getAttribute('aria-hidden')).toBe('true')
+  expect(skeletons()!.children).toHaveLength(2)
   expect(screen.queryByRole('progressbar')).toBeNull()
   expect(screen.queryByText(/%/)).toBeNull()
   expect(fetchMock.mock.calls[0][0]).toBe('/api/analyze')
@@ -419,9 +425,39 @@ test('a good choice replaces the filming tips with the video, and sends nothing'
   expect(screen.getByText('24 MB')).toBeTruthy()
 
   loadPreview({ duration: 65.4 })
-  expect(preview()).toBeTruthy()
+  expect(previewShows()).toBe(true)
   expect(screen.getByText('1 min 5 sec, 24 MB')).toBeTruthy()
   expect(FakeXhr.sent).toHaveLength(0)
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+test('the preview stays hidden until there is a picture, for each video', () => {
+  choose()
+  expect(previewShows()).toBe(false)
+  loadPreview({ picture: false })
+  expect(previewShows()).toBe(false)
+  expect(screen.getByText('8 sec, 0.1 MB')).toBeTruthy()
+  loadPreview()
+  expect(previewShows()).toBe(true)
+  choose()
+  expect(previewShows()).toBe(false)
+})
+
+test('a second file with the same name is the one previewed and sent', () => {
+  const first = choose()
+  loadPreview()
+  const second = choose()
+  expect(createObjectURL.mock.calls).toEqual([[first], [second]])
+  expect(createObjectURL.mock.calls[1][0]).toBe(second)
+  expect(screen.queryByText(/sec/)).toBeNull()
+  loadPreview()
+  expect(FakeXhr.sent).toHaveLength(0)
+  expect(fetchMock).not.toHaveBeenCalled()
+  // jsdom's form may hold a copy, so spy on what goes in.
+  const append = vi.spyOn(FormData.prototype, 'append')
+  fireEvent.click(button('Analyze my swing'))
+  expect(append.mock.calls[0][1]).toBe(second)
+  append.mockRestore()
 })
 
 test.each([
@@ -436,7 +472,7 @@ test.each([
 test.each([NaN, Infinity])('a length of %s is left out', (duration) => {
   choose('swing.mp4', 300 * 1024)
   loadPreview({ duration })
-  expect(preview()).toBeTruthy()
+  expect(previewShows()).toBe(true)
   expect(screen.getByText('0.3 MB')).toBeTruthy()
 })
 
@@ -466,7 +502,7 @@ test('the preview uses a live URL in StrictMode, which runs effects twice', () =
 
 test.each([
   ['a video it cannot open', () => fireEvent.error(preview()!)],
-  ['only the sound', () => loadPreview({ videoWidth: 0 })],
+  ['only the sound', () => loadPreview({ videoWidth: 0, picture: false })],
 ])('with %s, the name and size show without a preview until the next video', (_, fail) => {
   choose('swing.mov', 5 * 1024 * 1024)
   fail()

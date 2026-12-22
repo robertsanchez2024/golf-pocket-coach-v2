@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { describeLength, describeSize } from '../video'
 
 interface ChosenVideoProps {
@@ -11,7 +11,7 @@ interface ChosenVideoProps {
 interface Loaded {
   file: File
   length: number
-  canShow: boolean
+  picture: 'waiting' | 'shown' | 'none'
 }
 
 /** A preview of the file on this device, with its length, size and name. Nothing is sent. */
@@ -28,13 +28,12 @@ function ChosenVideo({ id, file }: ChosenVideoProps) {
     return () => URL.revokeObjectURL(url)
   }, [file])
 
-  function handleLoad({ duration, videoWidth }: HTMLVideoElement) {
+  function handleEvent({ type, currentTarget }: SyntheticEvent<HTMLVideoElement>) {
+    const { duration, videoWidth } = currentTarget
+    let picture: Loaded['picture'] = type === 'loadeddata' ? 'shown' : 'waiting'
     // With no width, the browser can play only the sound. This is common with iPhone HEVC videos.
-    setLoaded({ file, length: duration, canShow: videoWidth > 0 })
-  }
-
-  function handleError({ duration }: HTMLVideoElement) {
-    setLoaded({ file, length: duration, canShow: false })
+    if (type === 'error' || videoWidth === 0) picture = 'none'
+    setLoaded({ file, length: duration, picture })
   }
 
   const length = current && Number.isFinite(current.length) && describeLength(current.length)
@@ -42,17 +41,22 @@ function ChosenVideo({ id, file }: ChosenVideoProps) {
 
   return (
     // Grows even without a preview, so the buttons below stay in the same place.
-    <div className="flex flex-1 flex-col">
-      {current?.canShow !== false && (
-        <div className="relative mt-4 max-h-104 min-h-24 flex-1 overflow-hidden rounded-2xl bg-surface">
+    <div className="flex flex-1 flex-col justify-center">
+      {current?.picture !== 'none' && (
+        // Keeps its space but stays hidden until there's a picture, because a browser may read the
+        // details of a video and never draw it.
+        <div
+          className={`relative mt-4 min-h-24 flex-1 overflow-hidden rounded-2xl bg-surface ${current?.picture === 'shown' ? '' : 'invisible'}`}
+        >
           <video
             ref={video}
             aria-label="Preview of your video"
             muted
             playsInline
             preload="metadata"
-            onLoadedMetadata={(e) => handleLoad(e.currentTarget)}
-            onError={(e) => handleError(e.currentTarget)}
+            onLoadedMetadata={handleEvent}
+            onLoadedData={handleEvent}
+            onError={handleEvent}
             className="absolute inset-0 size-full object-contain"
           />
         </div>
