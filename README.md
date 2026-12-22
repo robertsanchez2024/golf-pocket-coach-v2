@@ -42,7 +42,7 @@ npm ci
 npm run dev
 ```
 
-Then open the address it prints, usually http://localhost:5173.
+Then open the address it prints, usually http://localhost:5173. Choosing a video only previews it on your device. It's sent to the backend when you press "Analyze my swing".
 
 `VITE_API_URL` is the backend's address. `npm run dev` reads it from `frontend/.env.development`, which is set to http://127.0.0.1:5000. To use another address, put `VITE_API_URL=...` in `frontend/.env.development.local`, which git ignores. A production build uses the site it's served from, unless you set `VITE_API_URL` when you run `npm run build`.
 
