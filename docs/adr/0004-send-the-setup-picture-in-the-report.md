@@ -21,7 +21,7 @@ At 1080 pixels on the longest side and JPEG quality 80, the whole report was 43 
 - They're in pixels of the picture we send, not of the video, so they can be drawn on it as they are.
 - They're grouped by the side facing the camera (`near`) and the other one (`far`), because that's what decides what we can see and what we measure.
 - MediaPipe guesses the joints it can't see. We send those as `null`, so nobody draws a guess as if it were real. On five of those clips, the near elbow and wrist scored 0.84 or higher for visibility, and the far ones 0.12 or lower. Our limit is 0.5.
-- `facing` comes from the lean: at setup, the shoulders are closer to the ball than the hips.
+- `facing` comes from the lean: at setup, the shoulders are closer to the ball than the hips. Someone standing straight up counts as facing right, and with very little lean it can be wrong. It matched the direction of the near wrist on eight real clips and their mirrored copies.
 
 ## When to look again
 

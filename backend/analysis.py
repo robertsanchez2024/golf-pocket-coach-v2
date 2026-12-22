@@ -1,3 +1,5 @@
+import numpy as np
+
 from angles import hip_hinge, knee_flex
 from body import Body, find_body
 from errors import VideoError
@@ -27,9 +29,10 @@ def analyze_video(video_path: str) -> dict:
             "(left side if you're left-handed), pointing at the target.",
         )
 
-    scale = scale_to_fit(frame, PICTURE_SIZE)
-    picture = shrink(frame, scale)
+    picture = shrink(frame, scale_to_fit(frame, PICTURE_SIZE))
     height, width = picture.shape[:2]
+    # Both sides were rounded to whole pixels, so their real scales can differ a little from each other.
+    scale = np.array([width / frame.shape[1], height / frame.shape[0]])
     return {
         "metrics": [
             metric("hips", "Hip hinge", hip_hinge(body), HIP_HINGE_RANGE),
@@ -40,14 +43,17 @@ def analyze_video(video_path: str) -> dict:
     }
 
 
-def pose(body: Body, scale: float) -> dict:
-    """Where the joints are, in pixels of the picture in the report. A joint we can't see is None."""
+def pose(body: Body, scale: np.ndarray) -> dict:
+    """Where the joints are, in pixels of the picture in the report. A joint we can't see is None.
+
+    scale is how much the picture was shrunk, as (x, y).
+    """
 
     def side(name: str) -> dict:
         joints = {}
         for joint in ("shoulder", "elbow", "wrist", "hip", "knee", "ankle"):
             point = getattr(body, f"{name}_{joint}")
-            joints[joint] = None if point is None else [round(float(v) * scale, 1) for v in point]
+            joints[joint] = None if point is None else [round(float(v), 1) for v in point * scale]
         return joints
 
     return {"facing": body.facing, "near": side("near"), "far": side("far")}

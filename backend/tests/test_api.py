@@ -283,6 +283,39 @@ def test_picture_and_joints_have_the_same_scale(client, make_video, golfer, monk
     assert near["ankle"] == pytest.approx([middle[0], middle[1] + 0.4 * width])
 
 
+def test_joints_land_on_the_same_spot_of_the_picture(client, make_video, golfer, monkeypatch):
+    """1078 pixels shrink to 606.375, which is rounded to 606."""
+    width, height = 1920, 1078
+    frame = np.zeros((height, width, 3), np.uint8)
+    cv2.circle(frame, (1160, 650), 8, (255, 255, 255), -1)
+    monkeypatch.setattr("analysis.find_setup_frame", lambda _: frame)
+
+    def at(x, y):
+        """The golfer fixture places joints from the middle, as a share of the shorter side."""
+        return ((x - width / 2) / height, (y - height / 2) / height)
+
+    golfer(moved={"Right Wrist": at(1160, 650), "Left Wrist": at(1919.8, 1077.8)})
+    res = analyze(client, make_video())
+    pose, picture = res.json["pose"], picture_in(res)
+
+    x, y = (round(v) for v in pose["near"]["wrist"])
+    assert picture[y, x].min() > 200
+    assert picture[y, -x].max() < 50  # it would be here if the picture were mirrored
+    assert picture.shape[:2] == (606, 1080)
+    assert pose["far"]["wrist"] == pytest.approx([1080, 606], abs=0.2)
+    assert pose["far"]["wrist"][0] <= 1080 and pose["far"]["wrist"][1] <= 606
+
+
+def test_far_joints_are_not_mixed_up(client, make_video, golfer):
+    spots = {"Shoulder": (0.02, -0.3), "Elbow": (0.1, -0.2), "Wrist": (0.2, -0.1)}
+    spots |= {"Hip": (0.03, 0.01), "Knee": (0.04, 0.2), "Ankle": (0.05, 0.4)}
+    golfer(hinge=0, moved={f"Left {name}": spot for name, spot in spots.items()}, visibility={"Left Knee": 0.9})
+    far = analyze(client, make_video(size=SQUARE)).json["pose"]["far"]
+
+    for name, (x, y) in spots.items():
+        assert far[name.lower()] == pytest.approx([60 + x * 120, 60 + y * 120], abs=0.06), name
+
+
 @pytest.mark.parametrize("turn", [90, 270])
 def test_the_picture_of_a_phone_video_is_upright(client, make_video, golfer, turn):
     golfer()
