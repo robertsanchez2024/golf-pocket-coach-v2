@@ -4,16 +4,18 @@ Date: 2026-12-21. Status: accepted.
 
 ## Problem
 
-The report compared hip hinge with 35-45° and knee flex with 15-25°. Almost nobody landed in the hip range, including tour pros. The number comes from studies that draw the line somewhere else. [Kim et al. (2018)](https://www.jssm.org/jssm-17-589.xml-Fulltext) measured 41.5° from the base of the neck to the back of the pelvis. We measure from the middle of the hips to the middle of the shoulders, and no formula turns one into the other.
+The report compared hip hinge with 35-45° and knee flex with 15-25°. Only 14% of the tour pro clips we measured fell in the hip range. Published numbers around 40° draw the line somewhere else. [Kim et al. (2018)](https://www.jssm.org/jssm-17-589.xml-Fulltext) measured 41.5° from the base of the neck to the back of the pelvis. We measure from the middle of the hips to the middle of the shoulders, and we found no tested way to convert one into the other.
 
 ## What we measured
 
-We ran the app's own code on 80 down-the-line clips of tour pros from [GolfDB](https://github.com/wmcnally/golfdb), on the setup frame marked by hand. 78 could be measured, showing 65 players.
+We ran the app's own code on 80 clips of tour pros labeled down-the-line in [GolfDB](https://github.com/wmcnally/golfdb), on the setup frame marked by hand. 78 could be measured, showing 65 players. One was really filmed from the front, and no body was found in the other.
 
-| | Middle pro | Middle 80% of pros | Inside the old range |
-|---|---|---|---|
-| Hip hinge | 30.0° | 23.7-36.0° | 14% |
-| Knee flex | 24.8° | 12.5-36.5° | 35% |
+| | Hip hinge | Knee flex |
+|---|---|---|
+| Middle clip | 30.0° | 24.8° |
+| Middle 80% of the 78 clips | 23.7-36.0° | 12.5-36.5° |
+| The same, with driver and other clubs counted equally | 24.3-36.8° | 13.4-36.4° |
+| Clips inside the old range | 14% | 35% |
 
 The club matters. The middle hip hinge was 29.0° with a driver (60 clips) and 34.5° with anything else (18 clips).
 
@@ -28,13 +30,20 @@ The club matters. The middle hip hinge was 29.0° with a driver (60 clips) and 3
 
 ## Decision
 
-Hips 24-37° and knees 12-36°. Each covers the middle 80% of the pros, with driver and other clubs counted equally because 77% of the clips are drivers. 81% of the clips are inside on hips and 79% on knees.
+Hips 24-37° and knees 12-36°. They're provisional.
+
+They follow the row that counts driver and other clubs equally, because 77% of the clips are drivers. The lower knee edge is a judgment call: 12° instead of 13°, because the plain figure is 12.5° and the edges aren't exact.
+
+81% of the clips are inside on hips, 79% on knees and 64% on both. Those are the same clips we chose the ranges from, so expect fewer for other golfers. We haven't tested that.
 
 ## What this doesn't tell you
 
 - It shows where most tour pros are, not what makes a good swing. Say "typical for tour pros", not "correct".
 - We have no amateurs to compare with. They may land in the same range.
-- The edges are soft: about 2-3° either way for hips, and more for knees. Two videos of the same pro with the same club differed by 3.7° on hips on average.
+- With 78 clips, the edges are uncertain: about 2-3° either way for hips, and more for knees.
+- One upload has its own error on top. Two videos of the same pro with the same club differed by 3.7° on hips on average (8 pairs), partly because no two swings are the same.
+- The pros were measured on frames marked by hand, but the app picks the frame itself. It found the setup in 76 of the 78 clips. The middle change was only 0.5° on knees, but 6 clips moved by more than 5°, enough to cross an edge.
+- Neither the pros' angles nor the golfer's have been checked against motion capture.
 - The knee range is wide, partly because of measuring error, so it only catches extreme knees.
 - The clips are only 160 x 160 pixels. Shrinking 8 of our own clips to that size moved the angles by about 1° on average, but single knee angles by up to 8°.
 - We didn't check the camera's tilt in the clips. One degree of tilt moves hip hinge by about one degree.
