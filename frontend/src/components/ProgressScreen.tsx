@@ -8,12 +8,15 @@ export const WAIT_HINT = 'Often about 10 seconds. Longer videos take longer.'
 
 interface ProgressScreenProps {
   uploaded: boolean
-  /** How much of the video has been sent, from 0 to 100. */
+  /** How much of the video has been sent, from 0 to 100, not rounded. */
   percent: number
   file: File
 }
 
 function ProgressScreen({ uploaded, percent, file }: ProgressScreenProps) {
+  // Rounded down, so it can't say 100% while part of the video is still being sent.
+  const wholePercent = Math.floor(percent)
+
   return (
     <>
       <ScreenTitle takesFocus>Working on your video</ScreenTitle>
@@ -28,12 +31,14 @@ function ProgressScreen({ uploaded, percent, file }: ProgressScreenProps) {
                 <div
                   role="progressbar"
                   aria-label="Upload progress"
-                  aria-valuenow={percent}
+                  aria-valuenow={wholePercent}
                   className="h-2 flex-1 overflow-hidden rounded-full bg-line"
                 >
-                  <div className="h-full bg-ink" style={{ width: `${percent}%` }} />
+                  <div className="h-full bg-ink" style={{ width: `${wholePercent}%` }} />
                 </div>
-                <span className="w-10 text-right text-sm text-ink-2 tabular-nums">{percent}%</span>
+                <span className="w-10 text-right text-sm text-ink-2 tabular-nums">
+                  {wholePercent}%
+                </span>
               </div>
               <p className="mt-1 text-sm text-ink-2 tabular-nums">
                 {describeSent(file.size, percent)}

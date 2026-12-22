@@ -20,22 +20,30 @@ export function findProblem(file: File): string | null {
 
 /** For example "24 MB", or "2.4 MB" for a small video. */
 export function describeSize(bytes: number): string {
-  return `${shownMb(bytes, 100)} MB`
+  const { steps, format } = shownSize(bytes)
+  return `${format(steps)} MB`
 }
 
 /** For example "8 of 24 MB". `percent` is how much has been sent, from 0 to 100. */
 export function describeSent(bytes: number, percent: number): string {
-  return `${shownMb(bytes, percent)} of ${describeSize(bytes)}`
+  const { exact, steps, format } = shownSize(bytes)
+  // Stays below the full size until everything is sent. The full size may itself be rounded down.
+  const sent = percent < 100 ? Math.min(Math.floor((exact * percent) / 100), steps - 1) : steps
+  return `${format(Math.max(0, sent))} of ${describeSize(bytes)}`
 }
 
-// Takes the percentage of the size as shown, rounded down. Rounding the two amounts separately
-// could say "24 of 24 MB" while part of the video is still being sent.
-function shownMb(bytes: number, percent: number): string {
+// Counts in the smallest step shown: 1 MB, or 0.1 MB for a video under 10 MB.
+function shownSize(bytes: number) {
   const mb = bytes / (1024 * 1024)
   const decimals = Math.round(mb * 10) < 100 ? 1 : 0
   const scale = 10 ** decimals
-  const size = Math.max(1, Math.round(mb * scale))
-  return (Math.floor((size * percent) / 100) / scale).toFixed(decimals)
+  const exact = mb * scale
+  return {
+    exact,
+    // A tiny video isn't shown as empty.
+    steps: Math.max(bytes > 0 ? 1 : 0, Math.round(exact)),
+    format: (steps: number) => (steps / scale).toFixed(decimals),
+  }
 }
 
 /** For example "8 sec", "1 min" or "1 min 5 sec". */

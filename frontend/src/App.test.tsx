@@ -450,14 +450,14 @@ test('a second file with the same name is the one previewed and sent', () => {
   expect(createObjectURL.mock.calls).toEqual([[first], [second]])
   expect(createObjectURL.mock.calls[1][0]).toBe(second)
   expect(screen.queryByText(/sec/)).toBeNull()
-  loadPreview()
+  loadPreview({ duration: 5 })
+  expect(previewShows()).toBe(true)
+  expect(screen.getByText(/^5 sec/)).toBeTruthy()
   expect(FakeXhr.sent).toHaveLength(0)
   expect(fetchMock).not.toHaveBeenCalled()
-  // jsdom's form may hold a copy, so spy on what goes in.
-  const append = vi.spyOn(FormData.prototype, 'append')
   fireEvent.click(button('Analyze my swing'))
-  expect(append.mock.calls[0][1]).toBe(second)
-  append.mockRestore()
+  expect(FakeXhr.sent).toHaveLength(1)
+  expect(FakeXhr.sent[0].form!.get('file')).toBe(second)
 })
 
 test.each([
@@ -519,6 +519,11 @@ test.each([
 test.each([
   [24.4, 999, '23 of 24 MB'],
   [24.4, 1000, '24 of 24 MB'],
+  [24.6, 1000, '25 of 25 MB'],
+  [10.49, 99, '1 of 10 MB'],
+  [91.49, 899.9, '82 of 91 MB'],
+  [49.51, 980, '48 of 50 MB'],
+  [0, 0, '0.0 of 0.0 MB'],
   [0.5, 420, '0.2 of 0.5 MB'],
 ])('of a %d MB video, %d of 1000 sent shows as %s', (mb, loaded, text) => {
   choose('swing.mp4', mb * 1024 * 1024)

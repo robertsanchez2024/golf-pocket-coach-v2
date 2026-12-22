@@ -20,7 +20,7 @@ function connectionLost(): RequestError {
   )
 }
 
-/** Uploads a video and returns its ID. `onProgress` gets a whole number from 0 to 100. */
+/** Uploads a video and returns its ID. `onProgress` gets the exact percentage sent, not rounded. */
 export function uploadVideo(file: File, onProgress: (percent: number) => void): Promise<string> {
   const form = new FormData()
   form.append('file', file)
@@ -29,8 +29,7 @@ export function uploadVideo(file: File, onProgress: (percent: number) => void): 
     // fetch has no simple way to report upload progress.
     const xhr = new XMLHttpRequest()
     xhr.upload.onprogress = (e) => {
-      // Rounded down, so it can't say 100% while part of the video is still being sent.
-      if (e.lengthComputable) onProgress(Math.floor((e.loaded / e.total) * 100))
+      if (e.lengthComputable) onProgress((e.loaded * 100) / e.total)
     }
     xhr.onerror = () => reject(connectionLost())
     xhr.onload = () => {
