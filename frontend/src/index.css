@@ -36,3 +36,11 @@
     opacity: 0;
   }
 }
+
+/* Draws a line from its start to its end. It needs pathLength and stroke-dasharray to be 1. */
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+}

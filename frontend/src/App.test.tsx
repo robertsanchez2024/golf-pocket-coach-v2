@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
-import type { AnalysisReport } from './types'
+import { closeUp, middle } from './closeUp'
+import type { AnalysisReport, Point, Pose } from './types'
 
 const MAX_BYTES = 100 * 1024 * 1024
 const DROPPED = /couldn't reach the server/
@@ -393,24 +394,133 @@ test('an HTML error page during the upload gets a readable message and a retry',
   expect(button('Upload again')).toBeTruthy()
 })
 
-const HIPS = JSON.stringify(REPORT.metrics[0])
-test.each([
-  'null',
-  '{"metrics": []}',
-  `{"metrics": [${HIPS}, null]}`,
-  `{"metrics": [${HIPS}, {"label": {}, "value": 18, "proRange": [15, 25]}]}`,
-  `{"metrics": [${HIPS}, {"label": "Knee flex", "value": null, "proRange": [15, 25]}]}`,
-  `{"metrics": [${HIPS}, {"label": "Knee flex", "value": 1e400, "proRange": [15, 25]}]}`, // Infinity
-  `{"metrics": [${HIPS}, {"label": "Knee flex", "value": 18, "proRange": null}]}`,
-  `{"metrics": [${HIPS}, {"label": "Knee flex", "value": 18, "proRange": [15]}]}`,
-  `{"metrics": [${HIPS}, {"label": "Knee flex", "value": 18, "proRange": [15, "25"]}]}`,
-])('a broken report shows an error instead of crashing: %s', async (body) => {
+const [HIPS, KNEES] = REPORT.metrics
+const { picture: PICTURE, pose: POSE } = REPORT
+test.each(
+  [
+    null,
+    { ...REPORT, metrics: [] },
+    ...[
+      null,
+      { ...KNEES, zone: 'arms' },
+      { ...KNEES, label: {} },
+      { ...KNEES, value: null },
+      { ...KNEES, value: 'HUGE' },
+      { ...KNEES, proRange: null },
+      { ...KNEES, proRange: [15] },
+      { ...KNEES, proRange: [15, '25'] },
+    ].map((knees) => ({ ...REPORT, metrics: [HIPS, knees] })),
+    { ...REPORT, picture: undefined },
+    { ...REPORT, picture: { ...PICTURE, src: null } },
+    { ...REPORT, picture: { ...PICTURE, width: '608' } },
+    { ...REPORT, picture: { ...PICTURE, height: null } },
+    { ...REPORT, pose: undefined },
+    { ...REPORT, pose: { ...POSE, far: undefined } },
+    { ...REPORT, pose: { ...POSE, far: { ...POSE.far, hip: null } } },
+    { ...REPORT, pose: { ...POSE, near: { ...POSE.near, knee: null } } },
+    { ...REPORT, pose: { ...POSE, near: { ...POSE.near, ankle: [250] } } },
+    { ...REPORT, pose: { ...POSE, near: { ...POSE.near, shoulder: [320, 'HUGE'] } } },
+    // JSON reads 1e400 as Infinity.
+  ].map((report) => JSON.stringify(report).replace('"HUGE"', '1e400')),
+)('a broken report shows an error instead of crashing: %s', async (body) => {
   fetchMock.mockResolvedValueOnce(new Response(body))
   choose()
   await upload()
   await waitFor(() => expect(errorText()).toMatch(/couldn't read/))
   expect(screen.queryByText('Hip hinge')).toBeNull()
   expect(button('Try again')).toBeTruthy()
+})
+
+const linesShown = () =>
+  ['hips', 'knees'].filter(
+    (zone) => !screen.getByTestId(`${zone}-lines`).classList.contains('opacity-0'),
+  )
+const pressed = () =>
+  screen.getAllByRole('button', { pressed: true }).map((selected) => selected.textContent)
+
+test('each card shows its own lines on the setup picture, and one shows them all', async () => {
+  fetchMock.mockImplementation(async () => json(200, REPORT))
+  choose()
+  await upload()
+  await screen.findByText('32.9°')
+  const picture = screen.getByRole('img', { name: /^You at setup/ })
+  expect(picture.querySelector('image')!.getAttribute('href')).toBe(PICTURE.src)
+  expect([linesShown(), pressed()]).toEqual([['hips'], ['Hip hinge']])
+
+  fireEvent.click(button('Knee flex'))
+  expect([linesShown(), pressed()]).toEqual([['knees'], ['Knee flex']])
+  finishAnimations()
+  expect([linesShown(), pressed()]).toEqual([['knees'], ['Knee flex']])
+  fireEvent.click(button('Show all'))
+  expect([linesShown(), pressed()]).toEqual([['hips', 'knees'], ['Show all']])
+  fireEvent.click(button('Hip hinge'))
+  expect([linesShown(), pressed()]).toEqual([['hips'], ['Hip hinge']])
+
+  fireEvent.click(button('Show all'))
+  choose()
+  await upload()
+  await screen.findByText('32.9°')
+  expect(linesShown()).toEqual(['hips'])
+})
+
+test('the whole video waits greyed out above the skeletons until the setup covers it', async () => {
+  let finishAnalysis!: (response: Response) => void
+  fetchMock.mockReturnValueOnce(new Promise((resolve) => (finishAnalysis = resolve)))
+  const waiting = () => screen.queryByTestId('waiting-picture')
+  const file = choose()
+  fireEvent.click(button('Analyze my swing'))
+  expect(waiting()).toBeNull()
+  await act(async () => FakeXhr.sent[0].answer(201, '{"videoId": "abc"}'))
+
+  const box = waiting()!
+  const video = box.querySelector('video')!
+  expect(box.getAttribute('aria-hidden')).toBe('true')
+  expect(createObjectURL).toHaveBeenLastCalledWith(file)
+  expect(video.src).toBe('blob:2#t=0.001')
+  // A plain grey box until there's a picture.
+  expect(video.classList.contains('opacity-0')).toBe(true)
+  Object.defineProperty(video, 'videoWidth', { value: 1080 })
+  fireEvent.loadedData(video)
+  expect(video.classList.contains('opacity-0')).toBe(false)
+  fireEvent.error(video)
+  expect(video.classList.contains('opacity-0')).toBe(true)
+
+  await act(async () => finishAnalysis(json(200, REPORT)))
+  expect(waiting()).toBe(box) // still there for the setup to fade in over
+  expect(screen.getByRole('img', { name: /^You at setup/ })).toBeTruthy()
+  finishAnimations()
+  expect(waiting()).toBeNull()
+  expect(revokeObjectURL).toHaveBeenLastCalledWith('blob:2')
+})
+
+const mirror = (point: Point | null) => point && [PICTURE.width - point[0], point[1]]
+const mirrorSide = (side: Pose['near'] | Pose['far']) =>
+  Object.fromEntries(Object.entries(side).map(([joint, point]) => [joint, mirror(point)]))
+
+test.each([
+  ['right', POSE, ['1', '1']],
+  ['left', { facing: 'left', near: mirrorSide(POSE.near), far: mirrorSide(POSE.far) }, ['0', '0']],
+])('the lines join the measured joints of a golfer facing %s', async (_, pose, sweeps) => {
+  fetchMock.mockResolvedValueOnce(json(200, { ...REPORT, pose }))
+  choose()
+  await upload()
+  await screen.findByText('32.9°')
+
+  const { place } = closeUp(PICTURE, pose as Pose)
+  const { near, far } = pose as Pose
+  const dots = (zone: string) =>
+    [...screen.getByTestId(`${zone}-lines`).querySelectorAll('circle')].map((dot) =>
+      ['cx', 'cy'].map((name) => Number(dot.getAttribute(name))),
+    )
+  expect(dots('hips')).toEqual([
+    place(middle(near.hip, far.hip)),
+    place(middle(near.shoulder, far.shoulder)),
+  ])
+  expect(dots('knees')).toEqual([near.hip, near.knee, near.ankle].map(place))
+
+  // The arc must open toward the body: clockwise is 1 when facing right.
+  const arcs = [...document.querySelectorAll('path[d*=A]')].map((arc) => arc.getAttribute('d')!)
+  expect(arcs.map((d) => /A\S+ \S+ 0 0 (\d)/.exec(d)![1])).toEqual(sweeps)
 })
 
 test('a connection dropped during the upload uploads again', async () => {

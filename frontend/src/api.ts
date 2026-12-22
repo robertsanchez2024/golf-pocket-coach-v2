@@ -1,4 +1,4 @@
-import type { AnalysisReport, ApiError, SwingMetric } from './types'
+import type { AnalysisReport, ApiError, Point, Pose, SetupPicture, SwingMetric } from './types'
 
 // With no URL set, requests go to the site that served the page.
 const API_URL: string = import.meta.env.VITE_API_URL ?? ''
@@ -86,21 +86,51 @@ function isUpload(data: unknown): data is { videoId: string } {
 }
 
 function isReport(data: unknown): data is AnalysisReport {
-  const metrics: unknown = (data as Partial<AnalysisReport> | null)?.metrics
-  return Array.isArray(metrics) && metrics.length > 0 && metrics.every(isMetric)
+  const report = data as Partial<AnalysisReport> | null
+  const metrics: unknown = report?.metrics
+  return (
+    Array.isArray(metrics) &&
+    metrics.length > 0 &&
+    metrics.every(isMetric) &&
+    isPicture(report?.picture) &&
+    isPose(report?.pose)
+  )
 }
 
-// Checks what the screen shows. A missing value would crash the whole page while it's drawn.
+// These check what the screen shows. A missing value would crash the whole page while it's drawn.
+
 function isMetric(data: unknown): data is SwingMetric {
   const metric = data as Partial<SwingMetric> | null
   const range: unknown = metric?.proRange
   return (
-    typeof metric?.label === 'string' &&
+    (metric?.zone === 'hips' || metric?.zone === 'knees') &&
+    typeof metric.label === 'string' &&
     Number.isFinite(metric.value) &&
     Array.isArray(range) &&
     range.length === 2 &&
     range.every(Number.isFinite)
   )
+}
+
+function isPicture(data: unknown): data is SetupPicture {
+  const picture = data as Partial<SetupPicture> | null | undefined
+  return (
+    typeof picture?.src === 'string' &&
+    Number.isFinite(picture.width) &&
+    Number.isFinite(picture.height)
+  )
+}
+
+function isPose(data: unknown): data is Pose {
+  const pose = data as Partial<Pose> | null | undefined
+  const { near, far } = pose ?? {}
+  return [near?.shoulder, near?.hip, near?.knee, near?.ankle, far?.shoulder, far?.hip].every(
+    isPoint,
+  )
+}
+
+function isPoint(data: unknown): data is Point {
+  return Array.isArray(data) && data.length === 2 && data.every(Number.isFinite)
 }
 
 function isApiError(data: unknown): data is ApiError {

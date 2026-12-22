@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type SyntheticEvent } from 'react'
+import { useState } from 'react'
 import { describeLength, describeSize } from '../video'
+import VideoPreview, { type Preview } from './VideoPreview'
 
 interface ChosenVideoProps {
   /** Goes on the text, so a button can be described by it. */
@@ -7,34 +8,15 @@ interface ChosenVideoProps {
   file: File
 }
 
-/** What the browser found out about a file. `length` is in seconds, and can be NaN or Infinity. */
-interface Loaded {
+interface Loaded extends Preview {
   file: File
-  length: number
-  picture: 'waiting' | 'shown' | 'none'
 }
 
 /** A preview of the file on this device, with its length, size and name. Nothing is sent. */
 function ChosenVideo({ id, file }: ChosenVideoProps) {
-  const video = useRef<HTMLVideoElement>(null)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   // What was found out about an earlier file says nothing about this one.
   const current = loaded?.file === file ? loaded : null
-
-  useEffect(() => {
-    const url = URL.createObjectURL(file)
-    // Without a start time, iPhones show no picture until the video is played.
-    if (video.current) video.current.src = `${url}#t=0.001`
-    return () => URL.revokeObjectURL(url)
-  }, [file])
-
-  function handleEvent({ type, currentTarget }: SyntheticEvent<HTMLVideoElement>) {
-    const { duration, videoWidth } = currentTarget
-    let picture: Loaded['picture'] = type === 'loadeddata' ? 'shown' : 'waiting'
-    // With no width, the browser can play only the sound. This is common with iPhone HEVC videos.
-    if (type === 'error' || videoWidth === 0) picture = 'none'
-    setLoaded({ file, length: duration, picture })
-  }
 
   const length = current && Number.isFinite(current.length) && describeLength(current.length)
   const size = describeSize(file.size)
@@ -48,15 +30,10 @@ function ChosenVideo({ id, file }: ChosenVideoProps) {
         <div
           className={`relative mt-4 min-h-24 flex-1 ${current?.picture === 'shown' ? '' : 'invisible'}`}
         >
-          <video
-            ref={video}
-            aria-label="Preview of your video"
-            muted
-            playsInline
-            preload="metadata"
-            onLoadedMetadata={handleEvent}
-            onLoadedData={handleEvent}
-            onError={handleEvent}
+          <VideoPreview
+            file={file}
+            label="Preview of your video"
+            onChange={(preview) => setLoaded({ file, ...preview })}
             className="absolute inset-0 m-auto max-h-full max-w-full rounded-2xl"
           />
         </div>
