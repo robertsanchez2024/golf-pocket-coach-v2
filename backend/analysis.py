@@ -3,8 +3,8 @@ from body import find_body
 from errors import VideoError
 from setup_frame import find_setup_frame
 
-# What's typical for tour pros at setup, in degrees, not what's correct. Provisional.
-# Source: 78 GolfDB clips measured with this code. About 80% are inside each range (docs/adr/0003).
+# Where about 80% of 78 tour pro clips from GolfDB were at setup, in degrees, measured with this code (docs/adr/0003).
+# Provisional: it shows what's typical in those clips, not what's correct.
 HIP_HINGE_RANGE = (24, 37)
 KNEE_FLEX_RANGE = (12, 36)
 
