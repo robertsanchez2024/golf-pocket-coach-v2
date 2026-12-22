@@ -26,9 +26,8 @@ function ReadyScreen({ file, error, sendLabel, onChoose, onSend }: ReadyScreenPr
   }, [file, error])
 
   return (
-    // As tall as the window minus the padding in App, so the preview can take the space that's left
-    // and the buttons still fit below it.
-    <div className="flex min-h-[calc(100dvh-4rem)] flex-col sm:min-h-[calc(100dvh-6rem)]">
+    // Fills the window, so the preview can take the space that's left and the buttons still fit below.
+    <div className="flex flex-1 flex-col">
       <div className="flex items-center gap-2">
         {!error && <StepTick state="done" />}
         <ScreenTitle>{error ? "Your video isn't analyzed yet" : 'Your video is ready'}</ScreenTitle>

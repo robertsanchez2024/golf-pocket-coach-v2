@@ -337,6 +337,7 @@ test('a connection dropped during the upload uploads again', async () => {
   expect(errorText()).toMatch(DROPPED)
   expect(screen.getByText('swing.mp4')).toBeTruthy()
   expect(title().textContent).toBe("Your video isn't analyzed yet")
+  expect(screen.getByRole('status').textContent).toBe('')
   expect(screen.queryByTestId('check')).toBeNull()
 
   fireEvent.click(button('Upload again'))
@@ -397,7 +398,7 @@ test('choosing a second video clears the angles and uploads the new one', async 
 
   choose('second.mov')
   expect(screen.queryByText('32.9°')).toBeNull()
-  expect(screen.getByRole('status').textContent).toBe('')
+  expect(screen.getByRole('status').textContent).toBe('Your video is ready')
 
   await upload('second-id')
   await screen.findByText('32.9°')
@@ -407,8 +408,11 @@ test('choosing a second video clears the angles and uploads the new one', async 
 
 test('a good choice replaces the filming tips with the video, and sends nothing', () => {
   expect(title().textContent).toBe('Film a swing')
+  document.documentElement.scrollTop = 200
   choose('swing.mp4', 24 * 1024 * 1024)
+  expect(document.documentElement.scrollTop).toBe(0) // or the title could be out of view
   expect(title().textContent).toBe('Your video is ready')
+  expect(screen.getByRole('status').textContent).toBe('Your video is ready')
   expect(screen.getByTestId('check')).toBeTruthy()
   expect(screen.queryByText(/^Keep your whole body/)).toBeNull()
   expect(preview()!.src).toBe('blob:1#t=0.001')
@@ -418,6 +422,15 @@ test('a good choice replaces the filming tips with the video, and sends nothing'
   expect(preview()).toBeTruthy()
   expect(screen.getByText('1 min 5 sec, 24 MB')).toBeTruthy()
   expect(FakeXhr.sent).toHaveLength(0)
+})
+
+test.each([
+  [9.94, 59.6, '1 min, 9.9 MB'],
+  [9.96, 8.2, '8 sec, 10 MB'],
+])('%d MB and %d seconds read as %s', (mb, duration, text) => {
+  choose('swing.mp4', mb * 1024 * 1024)
+  loadPreview({ duration })
+  expect(screen.getByText(text)).toBeTruthy()
 })
 
 test.each([NaN, Infinity])('a length of %s is left out', (duration) => {

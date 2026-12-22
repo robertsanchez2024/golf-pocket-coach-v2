@@ -10,14 +10,14 @@ interface ProgressScreenProps {
   uploaded: boolean
   /** How much of the video has been sent, from 0 to 100. */
   percent: number
-  /** The size of the video in bytes. */
-  fileSize: number
+  file: File
 }
 
-function ProgressScreen({ uploaded, percent, fileSize }: ProgressScreenProps) {
+function ProgressScreen({ uploaded, percent, file }: ProgressScreenProps) {
   return (
     <>
       <ScreenTitle takesFocus>Working on your video</ScreenTitle>
+      <p className="mt-1 text-sm wrap-anywhere text-ink-3">{file.name}</p>
       <ol className="mt-4 space-y-5 rounded-2xl bg-surface p-4">
         <Step state={uploaded ? 'done' : 'active'} label="Uploading your video">
           {!uploaded && (
@@ -36,7 +36,7 @@ function ProgressScreen({ uploaded, percent, fileSize }: ProgressScreenProps) {
                 <span className="w-10 text-right text-sm text-ink-2 tabular-nums">{percent}%</span>
               </div>
               <p className="mt-1 text-sm text-ink-2 tabular-nums">
-                {describeSent(fileSize, percent)}
+                {describeSent(file.size, percent)}
               </p>
               <p className="text-sm text-ink-3">Keep this page open</p>
             </>
@@ -44,7 +44,9 @@ function ProgressScreen({ uploaded, percent, fileSize }: ProgressScreenProps) {
         </Step>
         {/* The server can't say how far along it is, so this step has no percentage. */}
         <Step state={uploaded ? 'active' : 'pending'} label="Reading your setup">
-          <p className="mt-0.5 text-sm text-ink-3">{WAIT_HINT}</p>
+          {/* Narrow enough to take two lines on any screen, because ResultsScreen relies on the
+              height of this list. */}
+          <p className="mt-0.5 max-w-64 text-sm text-ink-3">{WAIT_HINT}</p>
         </Step>
       </ol>
       {uploaded && (

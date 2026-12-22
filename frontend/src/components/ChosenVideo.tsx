@@ -41,7 +41,8 @@ function ChosenVideo({ id, file }: ChosenVideoProps) {
   const size = describeSize(file.size)
 
   return (
-    <>
+    // Grows even without a preview, so the buttons below stay in the same place.
+    <div className="flex flex-1 flex-col">
       {current?.canShow !== false && (
         <div className="relative mt-4 max-h-104 min-h-24 flex-1 overflow-hidden rounded-2xl bg-surface">
           <video
@@ -60,7 +61,7 @@ function ChosenVideo({ id, file }: ChosenVideoProps) {
         <p className="font-medium text-ink-2">{length ? `${length}, ${size}` : size}</p>
         <p className="wrap-anywhere text-ink-3">{file.name}</p>
       </div>
-    </>
+    </div>
   )
 }
 

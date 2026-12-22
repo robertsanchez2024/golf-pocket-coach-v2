@@ -32,15 +32,17 @@ export function describeSent(bytes: number, percent: number): string {
 // could say "24 of 24 MB" while part of the video is still being sent.
 function shownMb(bytes: number, percent: number): string {
   const mb = bytes / (1024 * 1024)
-  const decimals = mb < 10 ? 1 : 0
+  const decimals = Math.round(mb * 10) < 100 ? 1 : 0
   const scale = 10 ** decimals
   const size = Math.max(1, Math.round(mb * scale))
   return (Math.floor((size * percent) / 100) / scale).toFixed(decimals)
 }
 
-/** For example "8 sec" or "1 min 5 sec". */
+/** For example "8 sec", "1 min" or "1 min 5 sec". */
 export function describeLength(seconds: number): string {
   const total = Math.max(1, Math.round(seconds))
   const minutes = Math.floor(total / 60)
-  return minutes > 0 ? `${minutes} min ${total % 60} sec` : `${total} sec`
+  const rest = total % 60
+  if (minutes === 0) return `${rest} sec`
+  return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} sec`
 }

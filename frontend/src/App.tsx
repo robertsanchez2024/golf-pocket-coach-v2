@@ -58,6 +58,7 @@ function App() {
   if (file && phase === 'ready') {
     let sendLabel = 'Analyze my swing'
     if (error) sendLabel = videoId ? 'Try again' : 'Upload again'
+    else status = 'Your video is ready'
     screen = (
       <ReadyScreen
         file={file}
@@ -69,16 +70,14 @@ function App() {
     )
   } else if (file && phase !== 'finished') {
     status = phase === 'uploading' ? 'Uploading your video' : `Reading your setup. ${WAIT_HINT}`
-    screen = (
-      <ProgressScreen uploaded={phase === 'analyzing'} percent={percent} fileSize={file.size} />
-    )
+    screen = <ProgressScreen uploaded={phase === 'analyzing'} percent={percent} file={file} />
   } else if (report) {
     status = 'Done. Your angles are ready.'
     screen = <ResultsScreen report={report} fileName={file?.name} onChoose={chooseFile} />
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-4 pt-6 pb-10 sm:pt-14">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pt-6 pb-10 sm:pt-14">
       {/* Outside the screens, because screen readers can miss a message in a region that just
           appeared. */}
       <p role="status" className="sr-only">
