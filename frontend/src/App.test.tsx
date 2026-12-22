@@ -13,13 +13,14 @@ const REPORT: AnalysisReport = {
   metrics: [
     { zone: 'hips', label: 'Hip hinge', value: 32.9, status: 'low', proRange: [35, 45] },
     { zone: 'knees', label: 'Knee flex', value: 18.2, status: 'good', proRange: [15, 25] },
+    { zone: 'arms', label: 'Arm hang', value: 7.1, status: 'good', proRange: [0, 15] },
   ],
   picture: { src: 'data:image/jpeg;base64,', width: 608, height: 1080 },
   pose: {
     facing: 'right',
     near: {
       shoulder: [320, 400],
-      elbow: [330, 480],
+      elbow: [350, 480], // bent, so it's not on the line from shoulder to wrist
       wrist: [340, 560],
       hip: [250, 540],
       knee: [280, 680],
@@ -302,7 +303,7 @@ test('shows upload progress, then reading, then the angles without a verdict', a
   expect(isDone(READING)).toBe(false)
   expect(step(READING).getAttribute('aria-current')).toBe('step')
   expect(steps()!.getAttribute('aria-hidden')).toBeNull()
-  expect(skeletons()).toHaveLength(2)
+  expect(skeletons()).toHaveLength(4)
   for (const skeleton of skeletons()) expect(skeleton.getAttribute('aria-hidden')).toBe('true')
   expect(screen.queryByRole('progressbar')).toBeNull()
   expect(screen.queryByText(/%/)).toBeNull()
@@ -316,9 +317,10 @@ test('shows upload progress, then reading, then the angles without a verdict', a
   await act(async () => finishAnalysis(json(200, REPORT)))
   expect(await screen.findByText('32.9°')).toBeTruthy()
   expect(screen.getByText('18.2°')).toBeTruthy()
+  expect(screen.getByText('7.1°')).toBeTruthy()
   expect(screen.getByText('Pro range: 35° - 45°')).toBeTruthy()
   const provisional = screen.getAllByText('Provisional')
-  expect(provisional.filter((text) => !text.closest('[aria-hidden]'))).toHaveLength(2)
+  expect(provisional.filter((text) => !text.closest('[aria-hidden]'))).toHaveLength(3)
   expect(screen.queryByText(/^(good|low|high)$/i)).toBeNull()
   expect(screen.getByRole('status').textContent).toMatch(/^Done/)
   expect(input()).toBeTruthy()
@@ -334,8 +336,14 @@ test('the steps turn into the results, hidden from screen readers, and then go a
 
   // Still the same elements, or there would be nothing to animate.
   expect(steps()).toBe(before.steps)
-  expect(skeletons()).toHaveLength(2)
+  expect(skeletons()).toHaveLength(4)
   skeletons().forEach((skeleton, i) => expect(skeleton).toBe(before.skeletons[i]))
+  // There are three angles, so the whole fourth card fades away. With reduced motion, it's just gone.
+  const leaving = skeletons().map((skeleton) => skeleton.parentElement!.className.includes('leave'))
+  expect(leaving).toEqual([false, false, false, true])
+  const placeholder = skeletons()[3].parentElement!
+  expect(placeholder.classList.contains('motion-reduce:hidden')).toBe(true)
+  expect(button('Show all').classList.contains('col-span-2')).toBe(true) // never next to an angle
   expect(isDone(READING)).toBe(true)
   // The results are already there for a screen reader, and nothing that's leaving is.
   expect(steps()!.getAttribute('aria-hidden')).toBe('true')
@@ -344,6 +352,7 @@ test('the steps turn into the results, hidden from screen readers, and then go a
     'Your setup',
     'Hip hinge',
     'Knee flex',
+    'Arm hang',
   ])
   expect(document.activeElement).toBe(title())
 
@@ -352,6 +361,7 @@ test('the steps turn into the results, hidden from screen readers, and then go a
   finishAnimations()
   expect(steps()).toBeNull()
   expect(skeletons()).toHaveLength(0)
+  expect(placeholder.isConnected).toBe(false)
   expect(screen.queryByText('Working on your video')).toBeNull()
   expect(screen.getByText('32.9°')).toBeTruthy()
   expect(document.activeElement).toBe(title())
@@ -394,7 +404,7 @@ test('an HTML error page during the upload gets a readable message and a retry',
   expect(button('Upload again')).toBeTruthy()
 })
 
-const [HIPS, KNEES] = REPORT.metrics
+const [HIPS, KNEES, ARMS] = REPORT.metrics
 const { picture: PICTURE, pose: POSE } = REPORT
 test.each(
   [
@@ -402,7 +412,7 @@ test.each(
     { ...REPORT, metrics: [] },
     ...[
       null,
-      { ...KNEES, zone: 'arms' },
+      { ...KNEES, zone: 'feet' },
       { ...KNEES, label: {} },
       { ...KNEES, value: null },
       { ...KNEES, value: 'HUGE' },
@@ -420,6 +430,7 @@ test.each(
     { ...REPORT, pose: { ...POSE, near: { ...POSE.near, knee: null } } },
     { ...REPORT, pose: { ...POSE, near: { ...POSE.near, ankle: [250] } } },
     { ...REPORT, pose: { ...POSE, near: { ...POSE.near, shoulder: [320, 'HUGE'] } } },
+    { ...REPORT, pose: { ...POSE, near: { ...POSE.near, wrist: null } } }, // but has an arm hang
     // JSON reads 1e400 as Infinity.
   ].map((report) => JSON.stringify(report).replace('"HUGE"', '1e400')),
 )('a broken report shows an error instead of crashing: %s', async (body) => {
@@ -432,8 +443,8 @@ test.each(
 })
 
 const linesShown = () =>
-  ['hips', 'knees'].filter(
-    (zone) => !screen.getByTestId(`${zone}-lines`).classList.contains('opacity-0'),
+  ['hips', 'knees', 'arms'].filter(
+    (zone) => screen.queryByTestId(`${zone}-lines`)?.classList.contains('opacity-0') === false,
   )
 const pressed = () =>
   screen.getAllByRole('button', { pressed: true }).map((selected) => selected.textContent)
@@ -451,8 +462,10 @@ test('each card shows its own lines on the setup picture, and one shows them all
   expect([linesShown(), pressed()]).toEqual([['knees'], ['Knee flex']])
   finishAnimations()
   expect([linesShown(), pressed()]).toEqual([['knees'], ['Knee flex']])
+  fireEvent.click(button('Arm hang'))
+  expect([linesShown(), pressed()]).toEqual([['arms'], ['Arm hang']])
   fireEvent.click(button('Show all'))
-  expect([linesShown(), pressed()]).toEqual([['hips', 'knees'], ['Show all']])
+  expect([linesShown(), pressed()]).toEqual([['hips', 'knees', 'arms'], ['Show all']])
   fireEvent.click(button('Hip hinge'))
   expect([linesShown(), pressed()]).toEqual([['hips'], ['Hip hinge']])
 
@@ -461,6 +474,30 @@ test('each card shows its own lines on the setup picture, and one shows them all
   await upload()
   await screen.findByText('32.9°')
   expect(linesShown()).toEqual(['hips'])
+})
+
+test('there are four skeletons even with more cards than that', async () => {
+  const metrics = [HIPS, KNEES, ARMS, HIPS, KNEES, ARMS]
+  fetchMock.mockResolvedValueOnce(json(200, { ...REPORT, metrics }))
+  choose()
+  await upload()
+  expect(await screen.findAllByText('32.9°')).toHaveLength(2)
+  expect(skeletons()).toHaveLength(4)
+})
+
+test.each([
+  ['a hidden wrist', { ...POSE, near: { ...POSE.near, wrist: null } }],
+  ['a wrist we could not measure', POSE],
+])('without an arm hang (%s), the other angles still show', async (_, pose) => {
+  fetchMock.mockResolvedValueOnce(json(200, { ...REPORT, metrics: [HIPS, KNEES], pose }))
+  choose()
+  await upload()
+  await screen.findByText('32.9°')
+  expect(skeletons()).toHaveLength(2)
+  expect(screen.queryByText(ARMS.label)).toBeNull()
+  fireEvent.click(button('Show all'))
+  expect(linesShown()).toEqual(['hips', 'knees'])
+  expect(screen.queryByTestId('arms-lines')).toBeNull()
 })
 
 test('the whole video waits greyed out above the skeletons until the setup covers it', async () => {
@@ -496,18 +533,23 @@ test('the whole video waits greyed out above the skeletons until the setup cover
 const mirror = (point: Point | null) => point && [PICTURE.width - point[0], point[1]]
 const mirrorSide = (side: Pose['near'] | Pose['far']) =>
   Object.fromEntries(Object.entries(side).map(([joint, point]) => [joint, mirror(point)]))
+const mirrorPose = ({ near, far }: Pose) =>
+  ({ facing: 'left', near: mirrorSide(near), far: mirrorSide(far) }) as Pose
+const HANDS_CLOSE: Pose = { ...POSE, near: { ...POSE.near, wrist: [305, 560] } }
 
 test.each([
-  ['right', POSE, ['1', '1']],
-  ['left', { facing: 'left', near: mirrorSide(POSE.near), far: mirrorSide(POSE.far) }, ['0', '0']],
-])('the lines join the measured joints of a golfer facing %s', async (_, pose, sweeps) => {
+  ['facing right', POSE, ['1', '1', '0']],
+  ['facing left', mirrorPose(POSE), ['0', '0', '1']],
+  ['facing right with the hands close', HANDS_CLOSE, ['1', '1', '1']],
+  ['facing left with the hands close', mirrorPose(HANDS_CLOSE), ['0', '0', '0']],
+])('the lines join the measured joints of a golfer %s', async (_, pose, sweeps) => {
   fetchMock.mockResolvedValueOnce(json(200, { ...REPORT, pose }))
   choose()
   await upload()
   await screen.findByText('32.9°')
 
-  const { place } = closeUp(PICTURE, pose as Pose)
-  const { near, far } = pose as Pose
+  const { place } = closeUp(PICTURE, pose)
+  const { near, far } = pose
   const dots = (zone: string) =>
     [...screen.getByTestId(`${zone}-lines`).querySelectorAll('circle')].map((dot) =>
       ['cx', 'cy'].map((name) => Number(dot.getAttribute(name))),
@@ -517,10 +559,20 @@ test.each([
     place(middle(near.shoulder, far.shoulder)),
   ])
   expect(dots('knees')).toEqual([near.hip, near.knee, near.ankle].map(place))
+  expect(dots('arms')).toEqual([near.shoulder, near.wrist!].map(place))
 
-  // The arc must open toward the body: clockwise is 1 when facing right.
+  // Each arc must open from 0 degrees toward the body. Clockwise is 1.
   const arcs = [...document.querySelectorAll('path[d*=A]')].map((arc) => arc.getAttribute('d')!)
   expect(arcs.map((d) => /A\S+ \S+ 0 0 (\d)/.exec(d)![1])).toEqual(sweeps)
+
+  // The arm's arc goes from straight below the shoulder to the line to the wrist.
+  const [startX, startY, , , , , , endX, endY] = arcs[2].match(/-?[\d.]+/g)!.map(Number)
+  const [shoulder, wrist] = [near.shoulder, near.wrist!].map(place)
+  expect(startX).toBeCloseTo(shoulder[0])
+  expect(startY).toBeGreaterThan(shoulder[1])
+  const slope = (x: number, y: number) => (x - shoulder[0]) / (y - shoulder[1])
+  expect(endY).toBeGreaterThan(shoulder[1])
+  expect(slope(endX, endY)).toBeCloseTo(slope(...wrist))
 })
 
 test('a connection dropped during the upload uploads again', async () => {

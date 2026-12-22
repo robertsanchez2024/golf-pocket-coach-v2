@@ -2,7 +2,7 @@
 
 AI-powered golf swing analysis — full-stack rebuild with React + TypeScript + Flask + PostgreSQL.
 
-Under active development. You can upload a swing video and see your hip hinge and knee flex at setup, next to provisional pro ranges. A picture of your setup shows the lines each angle was measured between.
+Under active development. You can upload a swing video and see your hip hinge, knee flex and arm hang at setup, next to provisional pro ranges. A picture of your setup shows the lines each angle was measured between.
 
 ## Tech Stack
 - **Frontend:** React, TypeScript, Tailwind CSS
@@ -62,6 +62,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the coding standards and the checks e
 |---|---|---|
 | `POST /api/upload` | A form with the video as `file` (MP4 or MOV, up to 100 MB, 4K and 3,600 frames) | `201` and `{"videoId": "..."}` |
 | `POST /api/analyze` | `{"videoId": "..."}` | `200` and `{"metrics": [...], "picture": {...}, "pose": {...}}` |
+
+`metrics` has the hip hinge (`hips`), knee flex (`knees`) and arm hang (`arms`) in degrees. Arm hang is left out if the near wrist is hidden or out of the picture. [How arm hang is measured](docs/adr/0005-measure-arm-hang-from-shoulder-to-wrist.md).
 
 `picture` is the setup as a JPEG in a data URL, at most 1080 pixels on its longest side. `pose` has the joints in pixels of that picture, for the `near` side of the body (facing the camera) and the `far` side. A joint is `null` if it's hidden or out of the picture. [Why the picture is in the report](docs/adr/0004-send-the-setup-picture-in-the-report.md). [`types.ts`](frontend/src/types.ts) has the full shape.
 

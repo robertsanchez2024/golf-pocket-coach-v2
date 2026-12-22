@@ -23,7 +23,7 @@ MAX_SHOULDER_WIDTH = 0.5
 class Body:
     """The golfer's joints, as (x, y) in pixels. y grows downward. The near side is the one facing the camera.
 
-    find_body only returns one when every joint we measure is really in the picture. The others are None if they aren't.
+    find_body only returns one when every joint it needs is really in the picture. The others are None if they aren't.
     """
 
     near_shoulder: np.ndarray
@@ -33,9 +33,11 @@ class Body:
     near_knee: np.ndarray
     near_ankle: np.ndarray
 
+    # Measured if we can see it.
+    near_wrist: np.ndarray | None = None
+
     # Not measured, only shown.
     near_elbow: np.ndarray | None = None
-    near_wrist: np.ndarray | None = None
     far_elbow: np.ndarray | None = None
     far_wrist: np.ndarray | None = None
     far_knee: np.ndarray | None = None
@@ -98,7 +100,7 @@ def middle(landmarks: Any, part: str, picture: np.ndarray) -> np.ndarray:
 
 
 def find_body(picture: np.ndarray) -> Body:
-    """Find the golfer in an upright picture. Raises VideoError if a joint we measure is hidden or out of frame."""
+    """Find the golfer in an upright picture. Raises VideoError if a joint it needs is hidden or out of frame."""
     with mp.solutions.pose.Pose(static_image_mode=True) as pose:
         results = pose.process(cv2.cvtColor(picture, cv2.COLOR_BGR2RGB))
     if not results.pose_landmarks:
@@ -141,8 +143,8 @@ def find_body(picture: np.ndarray) -> Body:
         far_hip=needed(f"{far}_HIP"),
         near_knee=needed(f"{near}_KNEE"),
         near_ankle=needed(f"{near}_ANKLE"),
-        near_elbow=seen(f"{near}_ELBOW"),
         near_wrist=seen(f"{near}_WRIST"),
+        near_elbow=seen(f"{near}_ELBOW"),
         far_elbow=seen(f"{far}_ELBOW"),
         far_wrist=seen(f"{far}_WRIST"),
         far_knee=seen(f"{far}_KNEE"),

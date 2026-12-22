@@ -2,6 +2,9 @@ import type { SwingMetric } from '../types'
 import type { ShownLines } from './MeasuredPicture'
 import MetricCard from './MetricCard'
 
+/** How many grey cards to show while waiting. It stays at 4, however many angles there are. */
+const SKELETONS = 4
+
 interface MetricCardsProps {
   /** Missing while the angles are still being measured. */
   metrics?: SwingMetric[]
@@ -12,9 +15,18 @@ interface MetricCardsProps {
   onShow: (lines: ShownLines) => void
 }
 
-/** The angles side by side. Each one is also a button that shows its lines on the picture. */
+/**
+ * The angles, two in a row. Each one is also a button that shows its lines on the picture. "Show all"
+ * is always at the bottom.
+ */
 function MetricCards({ metrics, skeletons, shown, onShow }: MetricCardsProps) {
-  const cards: (SwingMetric | undefined)[] = metrics ?? [undefined, undefined]
+  const cards: (SwingMetric | undefined)[] = metrics
+    ? [...metrics]
+    : Array<undefined>(SKELETONS).fill(undefined)
+  // Next to a last angle that's alone on its row, the grey card fades away and leaves the space empty.
+  if (metrics && skeletons && metrics.length < SKELETONS && metrics.length % 2 === 1) {
+    cards.push(undefined)
+  }
 
   return (
     <div className="grid grid-cols-2 gap-2">
@@ -23,7 +35,8 @@ function MetricCards({ metrics, skeletons, shown, onShow }: MetricCardsProps) {
         <MetricCard
           key={i}
           metric={metric}
-          skeleton={skeletons}
+          skeleton={skeletons && i < SKELETONS}
+          leaving={metrics !== undefined && metric === undefined}
           delay={1000 + i * 100}
           selected={metric?.zone === shown}
           onSelect={onShow}

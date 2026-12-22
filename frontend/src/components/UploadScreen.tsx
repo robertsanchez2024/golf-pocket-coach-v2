@@ -25,7 +25,7 @@ function UploadScreen({ rejectedName, error, onChoose }: UploadScreenProps) {
     <>
       <ScreenTitle>Film a swing</ScreenTitle>
       <p className="mt-1 text-ink-2">
-        See your hip hinge and knee flex at setup, next to provisional pro ranges.
+        See your hip hinge, knee flex and arm hang at setup, next to provisional pro ranges.
       </p>
 
       <FilmingDiagram />
