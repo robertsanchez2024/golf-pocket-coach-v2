@@ -13,6 +13,26 @@ const REPORT: AnalysisReport = {
     { zone: 'hips', label: 'Hip hinge', value: 32.9, status: 'low', proRange: [35, 45] },
     { zone: 'knees', label: 'Knee flex', value: 18.2, status: 'good', proRange: [15, 25] },
   ],
+  picture: { src: 'data:image/jpeg;base64,', width: 608, height: 1080 },
+  pose: {
+    facing: 'right',
+    near: {
+      shoulder: [320, 400],
+      elbow: [330, 480],
+      wrist: [340, 560],
+      hip: [250, 540],
+      knee: [280, 680],
+      ankle: [250, 820],
+    },
+    far: {
+      shoulder: [325, 402],
+      elbow: null,
+      wrist: null,
+      hip: [252, 541],
+      knee: null,
+      ankle: [262, 815],
+    },
+  },
 }
 
 /** Stands in for the browser's XMLHttpRequest. Each test decides when and how it answers. */

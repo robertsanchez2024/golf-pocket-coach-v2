@@ -1,8 +1,11 @@
+import base64
 import io
 import math
 from types import SimpleNamespace
 
+import cv2
 import mediapipe as mp
+import numpy as np
 import pytest
 
 import setup_frame
@@ -238,12 +241,109 @@ def test_report_matches_what_the_frontend_expects(client, make_video, golfer, na
     res = analyze(client, make_video(), name)
 
     assert res.status_code == 200
-    assert res.json == {
+    report = res.json
+    assert report.pop("picture").keys() == {"src", "width", "height"}
+    pose = report.pop("pose")
+    assert pose.keys() == {"facing", "near", "far"}
+    joints = {"shoulder", "elbow", "wrist", "hip", "knee", "ankle"}
+    assert pose["near"].keys() == pose["far"].keys() == joints
+    assert report == {
         "metrics": [
             {"zone": "hips", "label": "Hip hinge", "value": 30, "status": "good", "proRange": [24, 37]},
             {"zone": "knees", "label": "Knee flex", "value": 20, "status": "good", "proRange": [12, 36]},
         ]
     }
+
+
+def picture_in(res) -> np.ndarray:
+    """Decode the report's picture, like a browser would."""
+    start, data = res.json["picture"]["src"].split(",")
+    assert start == "data:image/jpeg;base64"
+    return cv2.imdecode(np.frombuffer(base64.b64decode(data), np.uint8), cv2.IMREAD_COLOR)
+
+
+@pytest.mark.parametrize("limit, size", [(1080, (120, 160)), (80, (60, 80))])
+def test_picture_and_joints_have_the_same_scale(client, make_video, golfer, monkeypatch, limit, size):
+    """A big picture is shrunk, and the joints with it. A small one is left alone."""
+    monkeypatch.setattr("analysis.PICTURE_SIZE", limit)
+    golfer(hinge=0, flex=0, moved={"Right Elbow": (0.1, -0.15), "Right Wrist": (0.2, 0)})
+    res = analyze(client, make_video(size=PORTRAIT))
+
+    width, height = size
+    assert (res.json["picture"]["width"], res.json["picture"]["height"]) == size
+    assert picture_in(res).shape[:2] == (height, width)
+    # The golfer fixture places joints from the middle, as a share of the shorter side.
+    middle = [width / 2, height / 2]
+    near = res.json["pose"]["near"]
+    assert near["hip"] == middle
+    assert near["shoulder"] == pytest.approx([middle[0], middle[1] - 0.3 * width])
+    assert near["elbow"] == pytest.approx([middle[0] + 0.1 * width, middle[1] - 0.15 * width])
+    assert near["wrist"] == pytest.approx([middle[0] + 0.2 * width, middle[1]])
+    assert near["knee"] == pytest.approx([middle[0], middle[1] + 0.2 * width])
+    assert near["ankle"] == pytest.approx([middle[0], middle[1] + 0.4 * width])
+
+
+def test_joints_land_on_the_same_spot_of_the_picture(client, make_video, golfer, monkeypatch):
+    """1078 pixels shrink to 606.375, which is rounded to 606."""
+    width, height = 1920, 1078
+    frame = np.zeros((height, width, 3), np.uint8)
+    cv2.circle(frame, (1160, 650), 8, (255, 255, 255), -1)
+    monkeypatch.setattr("analysis.find_setup_frame", lambda _: frame)
+
+    def at(x, y):
+        """The golfer fixture places joints from the middle, as a share of the shorter side."""
+        return ((x - width / 2) / height, (y - height / 2) / height)
+
+    golfer(moved={"Right Wrist": at(1160, 650), "Left Wrist": at(1919.8, 1077.8)})
+    res = analyze(client, make_video())
+    pose, picture = res.json["pose"], picture_in(res)
+
+    x, y = (round(v) for v in pose["near"]["wrist"])
+    assert picture[y, x].min() > 200
+    assert picture[y, -x].max() < 50  # it would be here if the picture were mirrored
+    assert picture.shape[:2] == (606, 1080)
+    assert pose["far"]["wrist"] == pytest.approx([1080, 606], abs=0.2)
+    assert pose["far"]["wrist"][0] <= 1080 and pose["far"]["wrist"][1] <= 606
+
+
+def test_far_joints_are_not_mixed_up(client, make_video, golfer):
+    spots = {"Shoulder": (0.02, -0.3), "Elbow": (0.1, -0.2), "Wrist": (0.2, -0.1)}
+    spots |= {"Hip": (0.03, 0.01), "Knee": (0.04, 0.2), "Ankle": (0.05, 0.4)}
+    golfer(hinge=0, moved={f"Left {name}": spot for name, spot in spots.items()}, visibility={"Left Knee": 0.9})
+    far = analyze(client, make_video(size=SQUARE)).json["pose"]["far"]
+
+    for name, (x, y) in spots.items():
+        assert far[name.lower()] == pytest.approx([60 + x * 120, 60 + y * 120], abs=0.06), name
+
+
+@pytest.mark.parametrize("turn", [90, 270])
+def test_the_picture_of_a_phone_video_is_upright(client, make_video, golfer, turn):
+    golfer()
+    picture = picture_in(analyze(client, make_video(size=LANDSCAPE, stored_turned=turn)))
+    assert picture.shape[:2] == (160, 120)
+    assert picture[:20].mean() > 200
+    assert picture[-20:].mean() < 50
+
+
+def test_joints_we_do_not_measure_can_be_missing(client, make_video, golfer):
+    golfer(visibility={"Left Elbow": 0.1, "Right Wrist": 0.1}, moved={"Left Ankle": (0, 0.8)})
+    pose = analyze(client, make_video()).json["pose"]
+
+    assert {joint for joint, point in pose["near"].items() if point is None} == {"wrist"}
+    # The fixture hides the far knee, like a real side view does.
+    assert {joint for joint, point in pose["far"].items() if point is None} == {"elbow", "knee", "ankle"}
+
+
+@pytest.mark.parametrize("hidden, near_x", [("Left Knee", 90), ("Right Knee", 70)])
+def test_the_near_side_is_the_one_we_see_best(client, make_video, golfer, hidden, near_x):
+    golfer(visibility={"Left Knee": 1, hidden: 0.1}, moved={"Right Wrist": (10 / 120, 0), "Left Wrist": (-10 / 120, 0)})
+    assert analyze(client, make_video(size=LANDSCAPE)).json["pose"]["near"]["wrist"] == [near_x, 60]
+
+
+@pytest.mark.parametrize("hinge, facing", [(30, "right"), (-30, "left")])
+def test_the_golfer_faces_the_way_they_lean(client, make_video, golfer, hinge, facing):
+    golfer(hinge=hinge)
+    assert analyze(client, make_video()).json["pose"]["facing"] == facing
 
 
 @pytest.mark.parametrize("size", [PORTRAIT, LANDSCAPE, SQUARE])
