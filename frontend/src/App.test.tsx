@@ -303,7 +303,7 @@ test('shows upload progress, then reading, then the angles without a verdict', a
   expect(isDone(READING)).toBe(false)
   expect(step(READING).getAttribute('aria-current')).toBe('step')
   expect(steps()!.getAttribute('aria-hidden')).toBeNull()
-  expect(skeletons()).toHaveLength(3)
+  expect(skeletons()).toHaveLength(4)
   for (const skeleton of skeletons()) expect(skeleton.getAttribute('aria-hidden')).toBe('true')
   expect(screen.queryByRole('progressbar')).toBeNull()
   expect(screen.queryByText(/%/)).toBeNull()
@@ -336,7 +336,7 @@ test('the steps turn into the results, hidden from screen readers, and then go a
 
   // Still the same elements, or there would be nothing to animate.
   expect(steps()).toBe(before.steps)
-  expect(skeletons()).toHaveLength(3)
+  expect(skeletons()).toHaveLength(4)
   skeletons().forEach((skeleton, i) => expect(skeleton).toBe(before.skeletons[i]))
   expect(isDone(READING)).toBe(true)
   // The results are already there for a screen reader, and nothing that's leaving is.
@@ -467,6 +467,15 @@ test('each card shows its own lines on the setup picture, and one shows them all
   await upload()
   await screen.findByText('32.9°')
   expect(linesShown()).toEqual(['hips'])
+})
+
+test('there are four skeletons even with more cards than that', async () => {
+  const metrics = [HIPS, KNEES, ARMS, HIPS, KNEES, ARMS]
+  fetchMock.mockResolvedValueOnce(json(200, { ...REPORT, metrics }))
+  choose()
+  await upload()
+  expect(await screen.findAllByText('32.9°')).toHaveLength(2)
+  expect(skeletons()).toHaveLength(4)
 })
 
 test.each([
