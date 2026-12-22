@@ -463,6 +463,36 @@ test('each card shows its own lines on the setup picture, and one shows them all
   expect(linesShown()).toEqual(['hips'])
 })
 
+test('the whole video waits greyed out above the skeletons until the setup covers it', async () => {
+  let finishAnalysis!: (response: Response) => void
+  fetchMock.mockReturnValueOnce(new Promise((resolve) => (finishAnalysis = resolve)))
+  const waiting = () => screen.queryByTestId('waiting-picture')
+  const file = choose()
+  fireEvent.click(button('Analyze my swing'))
+  expect(waiting()).toBeNull()
+  await act(async () => FakeXhr.sent[0].answer(201, '{"videoId": "abc"}'))
+
+  const box = waiting()!
+  const video = box.querySelector('video')!
+  expect(box.getAttribute('aria-hidden')).toBe('true')
+  expect(createObjectURL).toHaveBeenLastCalledWith(file)
+  expect(video.src).toBe('blob:2#t=0.001')
+  // A plain grey box until there's a picture.
+  expect(video.classList.contains('opacity-0')).toBe(true)
+  Object.defineProperty(video, 'videoWidth', { value: 1080 })
+  fireEvent.loadedData(video)
+  expect(video.classList.contains('opacity-0')).toBe(false)
+  fireEvent.error(video)
+  expect(video.classList.contains('opacity-0')).toBe(true)
+
+  await act(async () => finishAnalysis(json(200, REPORT)))
+  expect(waiting()).toBe(box) // still there for the setup to fade in over
+  expect(screen.getByRole('img', { name: /^You at setup/ })).toBeTruthy()
+  finishAnimations()
+  expect(waiting()).toBeNull()
+  expect(revokeObjectURL).toHaveBeenLastCalledWith('blob:2')
+})
+
 const mirror = (point: Point | null) => point && [PICTURE.width - point[0], point[1]]
 const mirrorSide = (side: Pose['near'] | Pose['far']) =>
   Object.fromEntries(Object.entries(side).map(([joint, point]) => [joint, mirror(point)]))

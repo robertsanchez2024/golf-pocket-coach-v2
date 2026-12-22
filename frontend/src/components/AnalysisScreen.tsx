@@ -6,6 +6,7 @@ import MetricCards from './MetricCards'
 import ScreenTitle from './ScreenTitle'
 import StepTick, { type StepState } from './StepTick'
 import VideoPicker from './VideoPicker'
+import WaitingPicture from './WaitingPicture'
 
 export const WAIT_HINT = 'Often about 10 seconds. Longer videos take longer.'
 const WORKING = 'Working on your video'
@@ -26,7 +27,7 @@ interface AnalysisScreenProps {
  * It's one screen, so the steps can turn into the results instead of being swapped for them. The
  * results are on the page right away, and only their looks catch up:
  *    0 ms  the last step gets its check
- *  700 ms  the steps fold away while the picture unfolds in their place, and the title changes
+ *  700 ms  the steps fold away, the setup fades in over the grey picture, and the title changes
  * 1000 ms  the angles fade in over the skeletons (the delays are in MetricCards)
  * 1200 ms  the lines are drawn on the picture (the delays are in MeasuredPicture)
  * 1250 ms  the button fades in, and then everything that left is removed
@@ -109,17 +110,19 @@ function AnalysisScreen({ file, uploaded, percent, report, onChoose }: AnalysisS
           </div>
         </div>
       )}
-      {report && (
-        <div className="-mb-2 grid animate-[unfold_450ms_ease-in-out_700ms_both] grid-rows-[1fr] motion-reduce:animate-none">
-          <div className="overflow-hidden">
-            <div className="mt-4">
+      {uploaded && (
+        // Both pictures share one grid cell, so the setup fades in on top of the grey one.
+        <div className="mt-4 grid *:[grid-area:1/1]">
+          {!settled && <WaitingPicture file={file} />}
+          {report && (
+            <div className="relative animate-[appear_450ms_ease-in-out_700ms_both] motion-reduce:animate-none">
               <MeasuredPicture picture={report.picture} pose={report.pose} shown={shown} />
             </div>
-          </div>
+          )}
         </div>
       )}
       {uploaded && (
-        <div className="mt-4">
+        <div className="mt-2">
           <MetricCards
             metrics={report?.metrics}
             skeletons={!settled}
