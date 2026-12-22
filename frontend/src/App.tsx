@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { analyzeVideo, RequestError, uploadVideo } from './api'
 import ProgressScreen, { WAIT_HINT } from './components/ProgressScreen'
+import ReadyScreen from './components/ReadyScreen'
 import ResultsScreen from './components/ResultsScreen'
 import UploadScreen from './components/UploadScreen'
 import type { AnalysisReport } from './types'
@@ -52,25 +53,25 @@ function App() {
     }
   }
 
-  let sendLabel: string | null = null
-  if (file && phase === 'ready') {
-    sendLabel = 'Upload video'
-    if (error) sendLabel = videoId ? 'Try again' : 'Upload again'
-  }
-
   let status = ''
-  let screen = (
-    <UploadScreen
-      file={file}
-      error={error}
-      sendLabel={sendLabel}
-      onChoose={chooseFile}
-      onSend={send}
-    />
-  )
-  if (phase === 'uploading' || phase === 'analyzing') {
+  let screen = <UploadScreen rejectedName={file?.name} error={error} onChoose={chooseFile} />
+  if (file && phase === 'ready') {
+    let sendLabel = 'Analyze my swing'
+    if (error) sendLabel = videoId ? 'Try again' : 'Upload again'
+    screen = (
+      <ReadyScreen
+        file={file}
+        error={error}
+        sendLabel={sendLabel}
+        onChoose={chooseFile}
+        onSend={send}
+      />
+    )
+  } else if (file && phase !== 'finished') {
     status = phase === 'uploading' ? 'Uploading your video' : `Reading your setup. ${WAIT_HINT}`
-    screen = <ProgressScreen uploaded={phase === 'analyzing'} percent={percent} />
+    screen = (
+      <ProgressScreen uploaded={phase === 'analyzing'} percent={percent} fileSize={file.size} />
+    )
   } else if (report) {
     status = 'Done. Your angles are ready.'
     screen = <ResultsScreen report={report} fileName={file?.name} onChoose={chooseFile} />

@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
 import type { AnalysisReport } from './types'
@@ -42,10 +43,17 @@ class FakeXhr {
 }
 
 const fetchMock = vi.fn<typeof fetch>()
+// jsdom has neither of these.
+const createObjectURL = vi.fn<typeof URL.createObjectURL>()
+const revokeObjectURL = vi.fn<typeof URL.revokeObjectURL>()
 
 beforeEach(() => {
   FakeXhr.sent = []
   fetchMock.mockReset()
+  let urls = 0
+  createObjectURL.mockReset().mockImplementation(() => `blob:${++urls}`)
+  revokeObjectURL.mockReset()
+  Object.assign(URL, { createObjectURL, revokeObjectURL })
   vi.stubGlobal('XMLHttpRequest', FakeXhr)
   vi.stubGlobal('fetch', fetchMock)
   render(<App />)
@@ -59,7 +67,7 @@ afterEach(() => {
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 const input = () => screen.getByLabelText<HTMLInputElement>(/^Choose a(nother)? video$/)
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
-const canUpload = () => screen.queryByRole('button', { name: 'Upload video' }) !== null
+const canUpload = () => screen.queryByRole('button', { name: 'Analyze my swing' }) !== null
 const title = () => screen.getByRole('heading', { level: 1 })
 const step = (label: RegExp) => screen.getByText(label, { selector: 'li p' }).closest('li')!
 
@@ -68,6 +76,19 @@ function isDone(label: RegExp) {
   const said = /, done/.test(step(label).textContent)
   expect(within(step(label)).queryByTestId('check') !== null).toBe(said)
   return said
+}
+
+const preview = () => screen.queryByLabelText<HTMLVideoElement>('Preview of your video')
+const skeletons = () => screen.queryByTestId('skeletons')
+
+/** Has the browser read the start of the video. */
+function loadPreview({ videoWidth = 1080, duration = 8.2 } = {}) {
+  const video = preview()!
+  Object.defineProperties(video, {
+    videoWidth: { value: videoWidth, configurable: true },
+    duration: { value: duration, configurable: true },
+  })
+  fireEvent.loadedMetadata(video)
 }
 
 const errorText = () => screen.getByRole('alert').textContent
@@ -86,7 +107,7 @@ function choose(name = 'swing.mp4', size = 1000) {
 
 /** Presses the button and has the upload succeed. */
 async function upload(videoId = 'abc') {
-  fireEvent.click(button('Upload video'))
+  fireEvent.click(button('Analyze my swing'))
   await act(async () => FakeXhr.sent.at(-1)!.answer(201, JSON.stringify({ videoId })))
 }
 
@@ -138,16 +159,16 @@ test('a bad choice replaces the good one before it', () => {
   expect(canUpload()).toBe(false)
 })
 
-test('choosing a different video before uploading moves focus back to Upload', () => {
-  choose('first.mp4')
+test('choosing a different video before uploading moves focus back to the main button', () => {
+  choose('swing.mp4')
   input().focus()
-  choose('second.mp4')
-  expect(document.activeElement).toBe(button('Upload video'))
+  choose('swing.mp4')
+  expect(document.activeElement).toBe(button('Analyze my swing'))
 })
 
 test('the progress never says 100% while part of the video is still being sent', () => {
   choose()
-  fireEvent.click(button('Upload video'))
+  fireEvent.click(button('Analyze my swing'))
   const sent = (loaded: number) =>
     act(() => FakeXhr.sent[0].upload.onprogress!({ lengthComputable: true, loaded, total: 1000 }))
   sent(999)
@@ -160,7 +181,7 @@ test('the progress never says 100% while part of the video is still being sent',
 
 test('a double tap uploads once', () => {
   choose()
-  const upload = button('Upload video')
+  const upload = button('Analyze my swing')
   fireEvent.click(upload)
   fireEvent.click(upload)
   expect(FakeXhr.sent).toHaveLength(1)
@@ -170,8 +191,8 @@ test('focus follows the screens through a failed upload, a retry and the results
   fetchMock.mockResolvedValueOnce(json(200, REPORT))
   expect(document.activeElement).toBe(document.body) // nothing is focused before the person acts
   choose()
-  expect(document.activeElement).toBe(button('Upload video'))
-  fireEvent.click(button('Upload video'))
+  expect(document.activeElement).toBe(button('Analyze my swing'))
+  fireEvent.click(button('Analyze my swing'))
   expect(document.activeElement).toBe(title())
 
   await act(async () => FakeXhr.sent[0].onerror!())
@@ -191,7 +212,7 @@ test('choosing from the results moves focus to the next step', async () => {
   await upload()
   await screen.findByText('32.9°')
   choose('second.mp4')
-  expect(document.activeElement).toBe(button('Upload video'))
+  expect(document.activeElement).toBe(button('Analyze my swing'))
 
   await upload()
   await screen.findByText('32.9°')
@@ -218,7 +239,7 @@ test('shows upload progress, then reading, then the angles without a verdict', a
   let finishAnalysis!: (response: Response) => void
   fetchMock.mockReturnValueOnce(new Promise((resolve) => (finishAnalysis = resolve)))
   choose()
-  fireEvent.click(button('Upload video'))
+  fireEvent.click(button('Analyze my swing'))
 
   const [xhr] = FakeXhr.sent
   expect(xhr.method).toBe('POST')
@@ -236,12 +257,14 @@ test('shows upload progress, then reading, then the angles without a verdict', a
   act(() => xhr.upload.onprogress!({ lengthComputable: true, loaded: 100, total: 100 }))
   expect(isDone(UPLOADING)).toBe(false)
   expect(step(UPLOADING).getAttribute('aria-current')).toBe('step')
+  expect(skeletons()).toBeNull()
 
   await act(async () => xhr.answer(201, '{"videoId": "abc"}'))
   expect(screen.getByRole('status').textContent).toMatch(/^Reading your setup.*about 10 seconds/)
   expect(isDone(UPLOADING)).toBe(true)
   expect(isDone(READING)).toBe(false)
   expect(step(READING).getAttribute('aria-current')).toBe('step')
+  expect(skeletons()!.getAttribute('aria-hidden')).toBe('true')
   expect(screen.queryByRole('progressbar')).toBeNull()
   expect(screen.queryByText(/%/)).toBeNull()
   expect(fetchMock.mock.calls[0][0]).toBe('/api/analyze')
@@ -259,6 +282,7 @@ test('shows upload progress, then reading, then the angles without a verdict', a
   expect(screen.queryByText(/^(good|low|high)$/i)).toBeNull()
   expect(screen.getByRole('status').textContent).toMatch(/^Done/)
   expect(screen.queryByText(UPLOADING)).toBeNull()
+  expect(skeletons()).toBeNull()
   expect(input()).toBeTruthy()
 })
 
@@ -270,6 +294,8 @@ test("a problem with the video shows the server's message and needs another vide
   expect(screen.getByRole('status').textContent).toBe('')
   expect(screen.queryByRole('button')).toBeNull()
   expect(document.activeElement).toBe(input())
+  expect(title().textContent).toBe('Film a swing')
+  expect(preview()).toBeNull()
 
   choose()
   expect(errorText()).toBe('')
@@ -278,7 +304,7 @@ test("a problem with the video shows the server's message and needs another vide
 
 test('an HTML error page during the upload gets a readable message and a retry', async () => {
   choose()
-  fireEvent.click(button('Upload video'))
+  fireEvent.click(button('Analyze my swing'))
   await act(async () => FakeXhr.sent[0].answer(502, '<html>Bad gateway</html>'))
   expect(errorText()).toMatch(/couldn't read/)
   expect(button('Upload again')).toBeTruthy()
@@ -306,9 +332,12 @@ test.each([
 
 test('a connection dropped during the upload uploads again', async () => {
   choose()
-  fireEvent.click(button('Upload video'))
+  fireEvent.click(button('Analyze my swing'))
   await act(async () => FakeXhr.sent[0].onerror!())
   expect(errorText()).toMatch(DROPPED)
+  expect(screen.getByText('swing.mp4')).toBeTruthy()
+  expect(title().textContent).toBe("Your video isn't analyzed yet")
+  expect(screen.queryByTestId('check')).toBeNull()
 
   fireEvent.click(button('Upload again'))
   expect(FakeXhr.sent).toHaveLength(2)
@@ -374,4 +403,78 @@ test('choosing a second video clears the angles and uploads the new one', async 
   await screen.findByText('32.9°')
   expect((FakeXhr.sent[1].form!.get('file') as File).name).toBe('second.mov')
   expect(fetchMock.mock.calls[1][1]?.body).toBe('{"videoId":"second-id"}')
+})
+
+test('a good choice replaces the filming tips with the video, and sends nothing', () => {
+  expect(title().textContent).toBe('Film a swing')
+  choose('swing.mp4', 24 * 1024 * 1024)
+  expect(title().textContent).toBe('Your video is ready')
+  expect(screen.getByTestId('check')).toBeTruthy()
+  expect(screen.queryByText(/^Keep your whole body/)).toBeNull()
+  expect(preview()!.src).toBe('blob:1#t=0.001')
+  expect(screen.getByText('24 MB')).toBeTruthy()
+
+  loadPreview({ duration: 65.4 })
+  expect(preview()).toBeTruthy()
+  expect(screen.getByText('1 min 5 sec, 24 MB')).toBeTruthy()
+  expect(FakeXhr.sent).toHaveLength(0)
+})
+
+test.each([NaN, Infinity])('a length of %s is left out', (duration) => {
+  choose('swing.mp4', 300 * 1024)
+  loadPreview({ duration })
+  expect(preview()).toBeTruthy()
+  expect(screen.getByText('0.3 MB')).toBeTruthy()
+})
+
+test('the preview is released when the video changes and when the screen closes', () => {
+  choose()
+  expect(revokeObjectURL).not.toHaveBeenCalled()
+  choose()
+  expect(revokeObjectURL.mock.calls).toEqual([['blob:1']])
+  expect(preview()!.src).toBe('blob:2#t=0.001')
+  fireEvent.click(button('Analyze my swing'))
+  expect(revokeObjectURL.mock.calls).toEqual([['blob:1'], ['blob:2']])
+  expect(createObjectURL).toHaveBeenCalledTimes(2)
+})
+
+test('the preview uses a live URL in StrictMode, which runs effects twice', () => {
+  cleanup()
+  render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+  choose()
+  const url = preview()!.src.replace('#t=0.001', '')
+  expect(createObjectURL).toHaveLastReturnedWith(url)
+  expect(revokeObjectURL).not.toHaveBeenCalledWith(url)
+})
+
+test.each([
+  ['a video it cannot open', () => fireEvent.error(preview()!)],
+  ['only the sound', () => loadPreview({ videoWidth: 0 })],
+])('with %s, the name and size show without a preview until the next video', (_, fail) => {
+  choose('swing.mov', 5 * 1024 * 1024)
+  fail()
+  expect(preview()).toBeNull()
+  expect(screen.getByText('swing.mov')).toBeTruthy()
+  expect(screen.getByText(/5\.0 MB$/)).toBeTruthy()
+  expect(canUpload()).toBe(true)
+
+  choose('swing.mov', 5 * 1024 * 1024)
+  expect(preview()!.src).toBe('blob:2#t=0.001')
+  expect(screen.getByText('5.0 MB')).toBeTruthy() // without the length of the old video
+})
+
+test.each([
+  [24.4, 999, '23 of 24 MB'],
+  [24.4, 1000, '24 of 24 MB'],
+  [0.5, 420, '0.2 of 0.5 MB'],
+])('of a %d MB video, %d of 1000 sent shows as %s', (mb, loaded, text) => {
+  choose('swing.mp4', mb * 1024 * 1024)
+  fireEvent.click(button('Analyze my swing'))
+  act(() => FakeXhr.sent[0].upload.onprogress!({ lengthComputable: true, loaded, total: 1000 }))
+  expect(screen.getByText(text)).toBeTruthy()
+  expect(screen.getByText('Keep this page open')).toBeTruthy()
 })
