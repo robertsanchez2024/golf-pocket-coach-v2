@@ -240,8 +240,8 @@ def test_report_matches_what_the_frontend_expects(client, make_video, golfer, na
     assert res.status_code == 200
     assert res.json == {
         "metrics": [
-            {"zone": "hips", "label": "Hip hinge", "value": 30, "status": "low", "proRange": [35, 45]},
-            {"zone": "knees", "label": "Knee flex", "value": 20, "status": "good", "proRange": [15, 25]},
+            {"zone": "hips", "label": "Hip hinge", "value": 30, "status": "good", "proRange": [24, 37]},
+            {"zone": "knees", "label": "Knee flex", "value": 20, "status": "good", "proRange": [12, 36]},
         ]
     }
 

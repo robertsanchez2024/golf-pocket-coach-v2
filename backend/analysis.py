@@ -3,12 +3,10 @@ from body import find_body
 from errors import VideoError
 from setup_frame import find_setup_frame
 
-# Provisional: the studies behind these measure the body differently than we do.
-# Pro reference ranges (degrees) — based on PGA tour biomechanics data
-# Sources: TPI (Titleist Performance Institute), PGA teaching standards
-KNEE_FLEX_RANGE = (15, 25)  # Rory/Tiger both ~15-20° at address
-# Forward bend from vertical; pros average about 40 (GOLFTEC; JSSM 2018 study of 11 KPGA pros)
-HIP_HINGE_RANGE = (35, 45)
+# Where the middle 80% of tour pros are at setup, in degrees. Source: 78 GolfDB clips measured with this code
+# (docs/adr/0003). It shows what's typical for pros, not what's correct, and the edges are only good to a few degrees.
+HIP_HINGE_RANGE = (24, 37)
+KNEE_FLEX_RANGE = (12, 36)
 
 
 def analyze_video(video_path: str) -> dict:
