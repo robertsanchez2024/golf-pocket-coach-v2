@@ -1,1 +1,17 @@
 @import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Urbanist Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-screen: #eef0f2;
+  --color-surface: #ffffff;
+  --color-ink: #15191d;
+  --color-ink-2: #4e5964;
+  --color-ink-3: #5b6570;
+  --color-line: #dde1e5;
+  --color-line-strong: #8a96a2;
+
+  /* Status only. Everything else stays neutral. */
+  --color-good: #2e8b57;
+  --color-error: #b3261e;
+}

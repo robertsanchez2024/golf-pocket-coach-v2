@@ -1,16 +1,17 @@
 import type { SwingMetric } from '../types'
 
-// `status` (good, low or high) is left out on purpose. The pro ranges come from studies that
-// measure the body differently than we do, so a verdict could be wrong.
+// `status` (good, low or high) is left out on purpose. The pro ranges are provisional, so a verdict
+// could be wrong.
 function MetricCard({ label, value, proRange }: SwingMetric) {
   return (
-    <div className="flex-1 rounded-lg border border-gray-300 bg-white p-4">
-      <h3 className="text-gray-700">{label}</h3>
-      <p className="text-3xl font-semibold text-gray-900 tabular-nums">{value}°</p>
-      <p className="mt-2 text-sm text-gray-700">
+    <div className="rounded-2xl bg-surface p-4">
+      <h2 className="font-semibold">{label}</h2>
+      <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums">{value}°</p>
+      {/* Balanced, so a narrow card breaks before the range and not inside it. */}
+      <p className="mt-3 text-sm text-balance text-ink-2">
         Pro range: {proRange[0]}° - {proRange[1]}°
       </p>
-      <p className="text-sm text-gray-600">Provisional</p>
+      <p className="text-sm text-ink-3">Provisional</p>
     </div>
   )
 }

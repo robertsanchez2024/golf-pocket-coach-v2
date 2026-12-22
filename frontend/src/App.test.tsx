@@ -1,10 +1,12 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
 import type { AnalysisReport } from './types'
 
 const MAX_BYTES = 100 * 1024 * 1024
 const DROPPED = /couldn't reach the server/
+const UPLOADING = /^Uploading your video/
+const READING = /^Reading your setup/
 const REPORT: AnalysisReport = {
   metrics: [
     { zone: 'hips', label: 'Hip hinge', value: 32.9, status: 'low', proRange: [35, 45] },
@@ -55,10 +57,26 @@ afterEach(() => {
 })
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
-const input = () => screen.getByLabelText<HTMLInputElement>('Choose a video')
+const input = () => screen.getByLabelText<HTMLInputElement>(/^Choose a(nother)? video$/)
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
-const isOff = (name: string) => button(name).getAttribute('aria-disabled') === 'true'
+const canUpload = () => screen.queryByRole('button', { name: 'Upload video' }) !== null
+const title = () => screen.getByRole('heading', { level: 1 })
+const step = (label: RegExp) => screen.getByText(label, { selector: 'li p' }).closest('li')!
+
+/** Whether a step is done. The green check and the words for screen readers must agree. */
+function isDone(label: RegExp) {
+  const said = /, done/.test(step(label).textContent)
+  expect(within(step(label)).queryByTestId('check') !== null).toBe(said)
+  return said
+}
+
 const errorText = () => screen.getByRole('alert').textContent
+
+/** The elements a screen reader reads out along with this one. */
+function describes(element: HTMLElement) {
+  const ids = element.getAttribute('aria-describedby')!.split(' ')
+  return ids.map((id) => document.getElementById(id))
+}
 
 function choose(name = 'swing.mp4', size = 1000) {
   const file = new File(['x'], name)
@@ -73,20 +91,20 @@ async function upload(videoId = 'abc') {
 }
 
 test('there is nothing to upload and no angles at the start', () => {
-  expect(isOff('Upload video')).toBe(true)
+  expect(canUpload()).toBe(false)
   expect(screen.queryByText('Hip hinge')).toBeNull()
 })
 
 test.each(['swing.avi', 'mp4', '.mp4'])('%s is refused before sending', (name) => {
   choose(name)
   expect(errorText()).toBe(`${name} isn't an MP4 or MOV. Choose an MP4 or MOV video.`)
-  expect(isOff('Upload video')).toBe(true)
+  expect(canUpload()).toBe(false)
 })
 
 test.each(['.swing.MOV', 'swing..mp4'])('%s is accepted, like on the server', (name) => {
   choose(name)
   expect(errorText()).toBe('')
-  expect(isOff('Upload video')).toBe(false)
+  expect(canUpload()).toBe(true)
 })
 
 test.each([
@@ -96,55 +114,97 @@ test.each([
   for (const name of [`first.${ending}`, `second.${ending}`]) {
     choose(name, size)
     expect(errorText()).toContain(name)
-    expect(isOff('Upload video')).toBe(true)
+    expect(canUpload()).toBe(false)
   }
-  const describedBy = input().getAttribute('aria-describedby')!.split(' ')
-  expect(describedBy.map((id) => document.getElementById(id))).toContain(screen.getByRole('alert'))
+  expect(describes(input())).toContain(screen.getByRole('alert'))
 })
 
 test('a file over 100 MB is refused before sending', () => {
   choose('swing.mp4', MAX_BYTES + 1)
   expect(errorText()).toMatch(/over 100 MB/)
-  expect(isOff('Upload video')).toBe(true)
+  expect(canUpload()).toBe(false)
 })
 
 test('a file of exactly 100 MB with a capital extension is accepted', () => {
   choose('IMG_1.MOV', MAX_BYTES)
   expect(errorText()).toBe('')
-  expect(isOff('Upload video')).toBe(false)
+  expect(canUpload()).toBe(true)
 })
 
 test('a bad choice replaces the good one before it', () => {
   choose('swing.mp4')
   choose('notes.txt')
   expect(screen.queryByText('swing.mp4')).toBeNull()
-  expect(isOff('Upload video')).toBe(true)
+  expect(canUpload()).toBe(false)
 })
 
-test('the button does nothing without a video or during an upload', () => {
-  fireEvent.click(button('Upload video'))
-  expect(FakeXhr.sent).toHaveLength(0)
+test('choosing a different video before uploading moves focus back to Upload', () => {
+  choose('first.mp4')
+  input().focus()
+  choose('second.mp4')
+  expect(document.activeElement).toBe(button('Upload video'))
+})
 
+test('the progress never says 100% while part of the video is still being sent', () => {
   choose()
   fireEvent.click(button('Upload video'))
-  fireEvent.click(button('Upload video'))
+  const sent = (loaded: number) =>
+    act(() => FakeXhr.sent[0].upload.onprogress!({ lengthComputable: true, loaded, total: 1000 }))
+  sent(999)
+  expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('99')
+  sent(1000)
+  expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100')
+  expect(isDone(UPLOADING)).toBe(false)
+  expect(isDone(READING)).toBe(false)
+})
+
+test('a double tap uploads once', () => {
+  choose()
+  const upload = button('Upload video')
+  fireEvent.click(upload)
+  fireEvent.click(upload)
   expect(FakeXhr.sent).toHaveLength(1)
 })
 
-test('the button keeps keyboard focus through a failed upload', async () => {
+test('focus follows the screens through a failed upload, a retry and the results', async () => {
+  fetchMock.mockResolvedValueOnce(json(200, REPORT))
+  expect(document.activeElement).toBe(document.body) // nothing is focused before the person acts
   choose()
-  button('Upload video').focus()
-  fireEvent.click(button('Upload video'))
   expect(document.activeElement).toBe(button('Upload video'))
+  fireEvent.click(button('Upload video'))
+  expect(document.activeElement).toBe(title())
+
   await act(async () => FakeXhr.sent[0].onerror!())
   expect(document.activeElement).toBe(button('Upload again'))
+  expect(describes(button('Upload again'))).toContain(screen.getByRole('alert'))
+
+  fireEvent.click(button('Upload again'))
+  await act(async () => FakeXhr.sent[1].answer(201, '{"videoId": "abc"}'))
+  await screen.findByText('32.9°')
+  expect(title().textContent).toBe('Your setup')
+  expect(document.activeElement).toBe(title())
+})
+
+test('choosing from the results moves focus to the next step', async () => {
+  fetchMock.mockImplementation(async () => json(200, REPORT))
+  choose()
+  await upload()
+  await screen.findByText('32.9°')
+  choose('second.mp4')
+  expect(document.activeElement).toBe(button('Upload video'))
+
+  await upload()
+  await screen.findByText('32.9°')
+  choose('notes.txt')
+  expect(errorText()).toContain('notes.txt')
+  expect(document.activeElement).toBe(input())
 })
 
 test('canceling the file picker keeps the chosen video', () => {
   choose('swing.mp4')
   fireEvent.change(input(), { target: { files: [] } })
   expect(screen.getByText('swing.mp4')).toBeTruthy()
-  expect(isOff('Upload video')).toBe(false)
+  expect(canUpload()).toBe(true)
 })
 
 test('the input is emptied after each choice, so the same file can be chosen again', () => {
@@ -167,15 +227,23 @@ test('shows upload progress, then reading, then the angles without a verdict', a
   act(() => xhr.upload.onprogress!({ lengthComputable: true, loaded: 42, total: 100 }))
   expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('42')
   expect(screen.getByText('42%')).toBeTruthy()
-  expect(input().disabled).toBe(true)
-  fireEvent.click(button('Upload video'))
-  expect(FakeXhr.sent).toHaveLength(1)
+  expect(screen.getByRole('status').textContent).toBe('Uploading your video')
+  expect(title().textContent).toBe('Working on your video')
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.queryByLabelText(/^Choose/)).toBeNull()
+
+  // Everything is sent, but the server hasn't said it has the video yet.
+  act(() => xhr.upload.onprogress!({ lengthComputable: true, loaded: 100, total: 100 }))
+  expect(isDone(UPLOADING)).toBe(false)
+  expect(step(UPLOADING).getAttribute('aria-current')).toBe('step')
 
   await act(async () => xhr.answer(201, '{"videoId": "abc"}'))
-  expect(screen.getByRole('status').textContent).toMatch(/Reading your setup/)
-  expect(screen.getByRole('progressbar').hasAttribute('aria-valuenow')).toBe(false)
-  expect(input().disabled).toBe(true)
-  expect(isOff('Upload video')).toBe(true)
+  expect(screen.getByRole('status').textContent).toMatch(/^Reading your setup.*about 10 seconds/)
+  expect(isDone(UPLOADING)).toBe(true)
+  expect(isDone(READING)).toBe(false)
+  expect(step(READING).getAttribute('aria-current')).toBe('step')
+  expect(screen.queryByRole('progressbar')).toBeNull()
+  expect(screen.queryByText(/%/)).toBeNull()
   expect(fetchMock.mock.calls[0][0]).toBe('/api/analyze')
   expect(fetchMock.mock.calls[0][1]).toEqual({
     method: 'POST',
@@ -189,7 +257,9 @@ test('shows upload progress, then reading, then the angles without a verdict', a
   expect(screen.getByText('Pro range: 35° - 45°')).toBeTruthy()
   expect(screen.getAllByText('Provisional')).toHaveLength(2)
   expect(screen.queryByText(/^(good|low|high)$/i)).toBeNull()
-  expect(input().disabled).toBe(false)
+  expect(screen.getByRole('status').textContent).toMatch(/^Done/)
+  expect(screen.queryByText(UPLOADING)).toBeNull()
+  expect(input()).toBeTruthy()
 })
 
 test("a problem with the video shows the server's message and needs another video", async () => {
@@ -198,11 +268,12 @@ test("a problem with the video shows the server's message and needs another vide
   await upload()
   await waitFor(() => expect(errorText()).toBe('No swing found.'))
   expect(screen.getByRole('status').textContent).toBe('')
-  expect(isOff('Upload video')).toBe(true)
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(document.activeElement).toBe(input())
 
   choose()
   expect(errorText()).toBe('')
-  expect(isOff('Upload video')).toBe(false)
+  expect(canUpload()).toBe(true)
 })
 
 test('an HTML error page during the upload gets a readable message and a retry', async () => {
@@ -210,7 +281,7 @@ test('an HTML error page during the upload gets a readable message and a retry',
   fireEvent.click(button('Upload video'))
   await act(async () => FakeXhr.sent[0].answer(502, '<html>Bad gateway</html>'))
   expect(errorText()).toMatch(/couldn't read/)
-  expect(isOff('Upload again')).toBe(false)
+  expect(button('Upload again')).toBeTruthy()
 })
 
 const HIPS = JSON.stringify(REPORT.metrics[0])
@@ -241,7 +312,7 @@ test('a connection dropped during the upload uploads again', async () => {
 
   fireEvent.click(button('Upload again'))
   expect(FakeXhr.sent).toHaveLength(2)
-  expect(errorText()).toBe('')
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test.each([
@@ -256,10 +327,11 @@ test.each([
   const retry = await screen.findByRole('button', { name: 'Try again' })
   expect(errorText()).toMatch(message)
   fireEvent.click(retry)
+  expect(isDone(UPLOADING)).toBe(true)
   expect(await screen.findByText('32.9°')).toBeTruthy()
   expect(FakeXhr.sent).toHaveLength(1)
   expect(fetchMock.mock.calls[1][1]?.body).toBe('{"videoId":"abc"}')
-  expect(errorText()).toBe('')
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('a video the server no longer has is uploaded again', async () => {
@@ -272,10 +344,20 @@ test('a video the server no longer has is uploaded again', async () => {
   const retry = await screen.findByRole('button', { name: 'Upload again' })
   expect(errorText()).toBe('Upload it again.')
   fireEvent.click(retry)
+  expect(isDone(UPLOADING)).toBe(false)
   expect(FakeXhr.sent).toHaveLength(2)
   await act(async () => FakeXhr.sent[1].answer(201, '{"videoId": "new-id"}'))
   expect(await screen.findByText('32.9°')).toBeTruthy()
   expect(fetchMock.mock.calls[1][1]?.body).toBe('{"videoId":"new-id"}')
+})
+
+test('canceling the file picker keeps the angles', async () => {
+  fetchMock.mockResolvedValueOnce(json(200, REPORT))
+  choose()
+  await upload()
+  await screen.findByText('32.9°')
+  fireEvent.change(input(), { target: { files: [] } })
+  expect(screen.getByText('32.9°')).toBeTruthy()
 })
 
 test('choosing a second video clears the angles and uploads the new one', async () => {
