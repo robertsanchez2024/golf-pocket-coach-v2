@@ -15,3 +15,24 @@
   --color-good: #2e8b57;
   --color-error: #b3261e;
 }
+
+/* The change from analyzing to the results. AnalysisScreen has the order and the timing. */
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes fold {
+  60% {
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}

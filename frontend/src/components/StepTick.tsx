@@ -35,13 +35,13 @@ function StepTick({ state }: { state: StepState }) {
             cx="12"
             cy="12"
             r="10"
-            className={`origin-center fill-good delay-200 starting:scale-50 starting:opacity-0 ${moves}`}
+            className={`origin-center fill-good delay-150 starting:scale-50 starting:opacity-0 ${moves}`}
           />
           <path
             d="m7.5 12.4 3 3 6-6.4"
             pathLength="100"
             strokeDasharray="100"
-            className={`stroke-white delay-400 [stroke-dashoffset:0] starting:opacity-0 starting:[stroke-dashoffset:100] ${moves}`}
+            className={`stroke-white delay-300 [stroke-dashoffset:0] starting:opacity-0 starting:[stroke-dashoffset:100] ${moves}`}
           />
         </g>
       )}

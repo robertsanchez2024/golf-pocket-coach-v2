@@ -79,7 +79,15 @@ function isDone(label: RegExp) {
 }
 
 const preview = () => screen.queryByLabelText<HTMLVideoElement>('Preview of your video')
-const skeletons = () => screen.queryByTestId('skeletons')
+const skeletons = () => screen.queryAllByTestId('skeleton')
+const steps = () => screen.queryByTestId('steps')
+
+/**
+ * jsdom runs no animations, so this ends the last one of the change to the results. It has no
+ * AnimationEvent either, which makes React listen for the old name.
+ */
+const finishAnimations = () =>
+  fireEvent(input().closest('[class*=appear]')!, new Event('webkitAnimationEnd', { bubbles: true }))
 
 /** Tailwind isn't loaded in these tests, so this goes by the class that hides the preview. */
 const previewShows = () => preview() !== null && preview()!.closest('.invisible') === null
@@ -262,15 +270,16 @@ test('shows upload progress, then reading, then the angles without a verdict', a
   act(() => xhr.upload.onprogress!({ lengthComputable: true, loaded: 100, total: 100 }))
   expect(isDone(UPLOADING)).toBe(false)
   expect(step(UPLOADING).getAttribute('aria-current')).toBe('step')
-  expect(skeletons()).toBeNull()
+  expect(skeletons()).toHaveLength(0)
 
   await act(async () => xhr.answer(201, '{"videoId": "abc"}'))
   expect(screen.getByRole('status').textContent).toMatch(/^Reading your setup.*about 10 seconds/)
   expect(isDone(UPLOADING)).toBe(true)
   expect(isDone(READING)).toBe(false)
   expect(step(READING).getAttribute('aria-current')).toBe('step')
-  expect(skeletons()!.getAttribute('aria-hidden')).toBe('true')
-  expect(skeletons()!.children).toHaveLength(2)
+  expect(steps()!.getAttribute('aria-hidden')).toBeNull()
+  expect(skeletons()).toHaveLength(2)
+  for (const skeleton of skeletons()) expect(skeleton.getAttribute('aria-hidden')).toBe('true')
   expect(screen.queryByRole('progressbar')).toBeNull()
   expect(screen.queryByText(/%/)).toBeNull()
   expect(fetchMock.mock.calls[0][0]).toBe('/api/analyze')
@@ -284,12 +293,54 @@ test('shows upload progress, then reading, then the angles without a verdict', a
   expect(await screen.findByText('32.9°')).toBeTruthy()
   expect(screen.getByText('18.2°')).toBeTruthy()
   expect(screen.getByText('Pro range: 35° - 45°')).toBeTruthy()
-  expect(screen.getAllByText('Provisional')).toHaveLength(2)
+  const provisional = screen.getAllByText('Provisional')
+  expect(provisional.filter((text) => !text.closest('[aria-hidden]'))).toHaveLength(2)
   expect(screen.queryByText(/^(good|low|high)$/i)).toBeNull()
   expect(screen.getByRole('status').textContent).toMatch(/^Done/)
-  expect(screen.queryByText(UPLOADING)).toBeNull()
-  expect(skeletons()).toBeNull()
   expect(input()).toBeTruthy()
+})
+
+test('the steps turn into the results, hidden from screen readers, and then go away', async () => {
+  let finishAnalysis!: (response: Response) => void
+  fetchMock.mockReturnValueOnce(new Promise((resolve) => (finishAnalysis = resolve)))
+  choose()
+  await upload()
+  const before = { steps: steps(), skeletons: skeletons() }
+  await act(async () => finishAnalysis(json(200, REPORT)))
+
+  // Still the same elements, or there would be nothing to animate.
+  expect(steps()).toBe(before.steps)
+  expect(skeletons()).toEqual(before.skeletons)
+  expect(isDone(READING)).toBe(true)
+  // The results are already there for a screen reader, and nothing that's leaving is.
+  expect(steps()!.getAttribute('aria-hidden')).toBe('true')
+  expect(screen.getByText('Working on your video').getAttribute('aria-hidden')).toBe('true')
+  expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
+    'Your setup',
+    'Hip hinge',
+    'Knee flex',
+  ])
+  expect(document.activeElement).toBe(title())
+
+  finishAnimations()
+  expect(steps()).toBeNull()
+  expect(skeletons()).toHaveLength(0)
+  expect(screen.queryByText('Working on your video')).toBeNull()
+  expect(screen.getByText('32.9°')).toBeTruthy()
+  expect(document.activeElement).toBe(title())
+})
+
+test('the steps are back for a second video', async () => {
+  fetchMock.mockImplementation(async () => json(200, REPORT))
+  choose()
+  await upload()
+  await screen.findByText('32.9°')
+  finishAnimations()
+  choose()
+  fireEvent.click(button('Analyze my swing'))
+  expect(isDone(UPLOADING)).toBe(false)
+  expect(isDone(READING)).toBe(false)
+  expect(steps()!.getAttribute('aria-hidden')).toBeNull()
 })
 
 test("a problem with the video shows the server's message and needs another video", async () => {
